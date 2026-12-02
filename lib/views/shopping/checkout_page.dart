@@ -1,3 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../models/voucher.dart';
 import 'package:flutter/material.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 
@@ -33,6 +36,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool _userEditedForm = false;
 
   String? _addressLoadWarning;
+  // Voucher dan diskon
+final TextEditingController _voucherController =
+    TextEditingController();
+
+  String? _appliedVoucherCode;
+  int _discountAmount = 0;
+  bool _isApplyingVoucher = false;
+  String? _voucherMessage;
 
   @override
   void initState() {
@@ -57,6 +68,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     _name.dispose();
     _phone.dispose();
     _address.dispose();
+    _voucherController.dispose();
     super.dispose();
   }
 
@@ -99,6 +111,100 @@ class _CheckoutPageState extends State<CheckoutPage> {
     _userEditedForm = true;
   }
 
+
+Future<void> _applyVoucher() async {
+  final code = _voucherController.text.trim().toUpperCase();
+
+  if (code.isEmpty) {
+    setState(() {
+      _voucherMessage = 'Masukkan kode voucher terlebih dahulu.';
+      _appliedVoucherCode = null;
+      _discountAmount = 0;
+    });
+    return;
+  }
+
+  if (!RegExp(r'^[A-Z0-9_-]{3,30}$').hasMatch(code)) {
+    setState(() {
+      _voucherMessage = 'Format kode voucher tidak valid.';
+      _appliedVoucherCode = null;
+      _discountAmount = 0;
+    });
+    return;
+  }
+
+  final user = AuthController.firebaseUser;
+
+  if (user == null || !AuthController.isVerified(user)) {
+    setState(() {
+      _voucherMessage = 'Login dan verifikasi email terlebih dahulu.';
+      _appliedVoucherCode = null;
+      _discountAmount = 0;
+    });
+    return;
+  }
+
+  setState(() {
+    _isApplyingVoucher = true;
+    _voucherMessage = null;
+    _appliedVoucherCode = null;
+    _discountAmount = 0;
+  });
+
+  try {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('vouchers')
+        .doc(code)
+        .get();
+
+    if (!mounted) return;
+
+    if (!snapshot.exists) {
+      throw Exception('Kode voucher tidak ditemukan.');
+    }
+
+    final voucher = Voucher.fromDoc(snapshot);
+
+    if (!voucher.isAvailable) {
+      throw Exception(
+        'Voucher tidak aktif, belum berlaku, '
+        'kedaluwarsa, atau kuotanya habis.',
+      );
+    }
+
+    final discount = voucher.calculateDiscount(
+      CartController.instance.subtotal,
+    );
+
+    if (discount <= 0) {
+      throw Exception(
+        'Voucher tidak dapat digunakan untuk keranjang ini.',
+      );
+    }
+
+    setState(() {
+      _appliedVoucherCode = voucher.code;
+      _discountAmount = discount;
+      _voucherMessage = 'Voucher berhasil digunakan!';
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _appliedVoucherCode = null;
+      _discountAmount = 0;
+      _voucherMessage = e.toString().replaceFirst('Exception: ', '');
+    });
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isApplyingVoucher = false;
+      });
+    }
+  }
+}
+
+
   // =========================================================
   // MEMBUAT PESANAN
   // =========================================================
@@ -130,6 +236,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       phone: _phone.value.international,
       address: _address.text.trim(),
       paymentMethod: _payment,
+      voucherCode: _appliedVoucherCode,
+      discountAmount: _discountAmount,
     );
 
     if (!mounted) return;
@@ -205,7 +313,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           }
 
           final subtotal = cart.subtotal;
-          final total = subtotal + _shippingCost;
+          final total = subtotal - _discountAmount + _shippingCost;
 
           final form = _AddressForm(
             name: _name,
@@ -221,10 +329,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
               });
             },
           );
+          final voucherSection = _VoucherSection(
+            controller: _voucherController,
+            message: _voucherMessage,
+            isApplying: _isApplyingVoucher,
+            appliedCode: _appliedVoucherCode,
+            discountAmount: _discountAmount,
+            onApply: _applyVoucher,
+            onRemove: () {
+              setState(() {
+                _voucherController.clear();
+                _appliedVoucherCode = null;
+                _discountAmount = 0;
+                _voucherMessage = null;
+              });
+            },
+          );
 
           final summary = _CheckoutSummary(
             subtotal: subtotal,
             shippingCost: _shippingCost,
+            discountAmount: _discountAmount,
             total: total,
             itemCount: cart.totalItems,
             isSaving: _isPlacingOrder,
@@ -254,7 +379,16 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           crossAxisAlignment:
                               CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: form),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  form,
+                                  const SizedBox(height: 18),
+                                  voucherSection,
+                                ],
+                              ),
+                            ),
                             const SizedBox(width: 28),
                             SizedBox(
                               width: 350,
@@ -277,6 +411,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   child: Column(
                     children: [
                       form,
+                      const SizedBox(height: 18),
+                      voucherSection,
                       const SizedBox(height: 18),
                       summary,
                     ],
@@ -449,14 +585,15 @@ class _AddressForm extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        Container(
-          decoration: BoxDecoration(
-            color: context.card,
+        Material(
+          color: context.card,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
+            side: BorderSide(
               color: context.line,
             ),
           ),
+          clipBehavior: Clip.antiAlias,
           child: RadioGroup<String>(
             groupValue: payment,
             onChanged: (value) {
@@ -501,6 +638,140 @@ class _AddressForm extends StatelessWidget {
   }
 }
 
+
+class _VoucherSection extends StatelessWidget {
+  final TextEditingController controller;
+  final String? message;
+  final bool isApplying;
+  final String? appliedCode;
+  final int discountAmount;
+  final VoidCallback onApply;
+  final VoidCallback onRemove;
+
+  const _VoucherSection({
+    required this.controller,
+    required this.message,
+    required this.isApplying,
+    required this.appliedCode,
+    required this.discountAmount,
+    required this.onApply,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final applied = appliedCode != null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: context.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.confirmation_number_outlined,
+                color: context.forest,
+              ),
+              const SizedBox(width: 9),
+              Text(
+                'Punya kode voucher?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: context.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  enabled: !isApplying && !applied,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    hintText: 'Masukkan kode voucher',
+                    prefixIcon: Icon(Icons.local_offer_outlined),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (applied)
+                OutlinedButton(
+                  onPressed: onRemove,
+                  child: const Text('Hapus'),
+                )
+              else
+                
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              onPressed: isApplying ? null : onApply,
+              child: isApplying
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Gunakan'),
+            ),
+
+            ],
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(
+                  applied
+                      ? Icons.check_circle_outline
+                      : Icons.info_outline,
+                  size: 17,
+                  color: applied ? Colors.green : Colors.redAccent,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    message!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: applied ? Colors.green : Colors.redAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (applied) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Diskon: ${formatRupiah(discountAmount)}',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: context.forest,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 // ============================================================
 // RINGKASAN PESANAN
 // ============================================================
@@ -512,6 +783,7 @@ class _CheckoutSummary extends StatelessWidget {
   final int itemCount;
   final bool isSaving;
   final VoidCallback onOrder;
+  final int discountAmount;
 
   const _CheckoutSummary({
     required this.subtotal,
@@ -520,6 +792,7 @@ class _CheckoutSummary extends StatelessWidget {
     required this.itemCount,
     required this.isSaving,
     required this.onOrder,
+    required this.discountAmount,
   });
 
   @override
@@ -562,6 +835,13 @@ class _CheckoutSummary extends StatelessWidget {
             label: 'Ongkir',
             value: formatRupiah(shippingCost),
           ),
+          if (discountAmount > 0) ...[
+            const SizedBox(height: 10),
+            _Line(
+              label: 'Diskon voucher',
+              value: '-${formatRupiah(discountAmount)}',
+            ),
+          ],
 
           const Divider(height: 28),
 
