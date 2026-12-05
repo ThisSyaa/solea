@@ -26,9 +26,6 @@ class AdminService {
   }
 
   // ---------- PESANAN ----------
-
-  /// Semua pesanan dari semua user (users/{uid}/orders).
-  /// Diurutkan di sisi klien supaya tidak butuh index tambahan.
   static Stream<List<AdminOrder>> ordersStream() {
     return _db.collectionGroup('orders').snapshots().map((snap) {
       final list = snap.docs.map(AdminOrder.fromDoc).toList();
@@ -39,6 +36,27 @@ class AdminService {
 
   static Future<void> updateOrderStatus(AdminOrder order, String status) {
     return order.ref.update({'status': status});
+  }
+
+  // ---------- CUSTOMER ----------
+  static Stream<List<AdminCustomer>> customersStream() {
+    return _db.collection('users').snapshots().map(
+          (snap) => snap.docs.map(AdminCustomer.fromDoc).toList(),
+        );
+  }
+
+  static Future<List<Map<String, String>>> customerAddresses(String uid) async {
+    final snap =
+        await _db.collection('users').doc(uid).collection('addresses').get();
+    return snap.docs.map((d) {
+      final m = d.data();
+      return <String, String>{
+        'id': d.id,
+        'name': m['name']?.toString() ?? '',
+        'phone': m['phone']?.toString() ?? '',
+        'address': m['address']?.toString() ?? '',
+      };
+    }).toList();
   }
 
   // ---------- PRODUK ----------
@@ -71,7 +89,6 @@ class AdminService {
     _refreshStore();
   }
 
-  /// Isi awal koleksi `products` dari DummyJSON (sekali jalan).
   static Future<int> importFromDummyJson() async {
     final dio = Dio(
       BaseOptions(
@@ -114,9 +131,6 @@ class AdminService {
     return raws.length;
   }
 
-  /// Menyalin katalog yang sedang tampil di toko ke koleksi `products`,
-  /// supaya panel admin dan toko memakai data yang sama. Urutan toko dijaga
-  /// lewat field `sortIndex`.
   static Future<int> importStoreCatalog(List<Product> products) async {
     const chunk = 400; // batas Firestore: 500 operasi per batch
     for (var start = 0; start < products.length; start += chunk) {
@@ -146,8 +160,6 @@ class AdminService {
     return products.length;
   }
 
-  /// Muat ulang katalog toko agar perubahan dari admin langsung terlihat
-  /// (tanpa harus menutup aplikasi).
   static void _refreshStore() {
     unawaited(ProductController.load());
   }

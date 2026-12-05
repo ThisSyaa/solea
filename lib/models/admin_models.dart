@@ -148,3 +148,52 @@ class AdminOrder {
     );
   }
 }
+
+/// Pelanggan = dokumen di koleksi `users` (atau disintesis dari pesanan
+/// kalau koleksi `users` tidak bisa dibaca oleh admin).
+class AdminCustomer {
+  final String uid;
+  final String name;
+  final String username;
+  final String email;
+  final String phone;
+  final String address;
+  final DateTime? createdAt;
+
+  /// true = data hanya berasal dari pesanan (profil `users` tidak terbaca).
+  final bool fromOrdersOnly;
+
+  const AdminCustomer({
+    required this.uid,
+    required this.name,
+    this.username = '',
+    this.email = '',
+    this.phone = '',
+    this.address = '',
+    this.createdAt,
+    this.fromOrdersOnly = false,
+  });
+
+  String get displayName {
+    if (name.trim().isNotEmpty && name.trim() != '-') return name.trim();
+    if (username.trim().isNotEmpty) return username.trim();
+    if (email.trim().isNotEmpty) return email.trim();
+    return 'Tanpa nama';
+  }
+
+  String get initial => displayName.trim()[0].toUpperCase();
+
+  factory AdminCustomer.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data();
+    final rawDate = d['createdAt'];
+    return AdminCustomer(
+      uid: doc.id,
+      name: d['name']?.toString() ?? '',
+      username: d['username']?.toString() ?? '',
+      email: d['email']?.toString() ?? '',
+      phone: d['phone']?.toString() ?? '',
+      address: d['address']?.toString() ?? '',
+      createdAt: rawDate is Timestamp ? rawDate.toDate() : null,
+    );
+  }
+}

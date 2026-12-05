@@ -1,11 +1,11 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../core/app_theme.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_service.dart';
+import 'admin_customers_page.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_orders_page.dart';
 import 'admin_products_page.dart';
@@ -25,6 +25,7 @@ class _AdminShellState extends State<AdminShell> {
   'Pesanan',
   'Produk',
   'Diskon',
+  'Pelanggan',
 ];
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -35,6 +36,10 @@ class _AdminShellState extends State<AdminShell> {
   List<AdminOrder>? _orders;
   String? _ordersError;
 
+  StreamSubscription<List<AdminCustomer>>? _custSub;
+  List<AdminCustomer>? _customers;
+  String? _customersError;
+
   int _index = 0;
   String _query = '';
 
@@ -43,7 +48,10 @@ class _AdminShellState extends State<AdminShell> {
     super.initState();
     _adminCheck = AdminService.isAdmin();
     _adminCheck.then((ok) {
-      if (ok && mounted) _listenOrders();
+      if (ok && mounted) {
+        _listenOrders();
+        _listenCustomers();
+      }
     });
   }
 
@@ -63,8 +71,25 @@ class _AdminShellState extends State<AdminShell> {
     );
   }
 
+  void _listenCustomers() {
+    _custSub = AdminService.customersStream().listen(
+      (list) {
+        if (!mounted) return;
+        setState(() {
+          _customers = list;
+          _customersError = null;
+        });
+      },
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() => _customersError = '$e');
+      },
+    );
+  }
+
   @override
   void dispose() {
+    _custSub?.cancel();
     _sub?.cancel();
     _search.dispose();
     super.dispose();
@@ -162,6 +187,15 @@ class _AdminShellState extends State<AdminShell> {
     if (_index == 3) {
     return AdminDiscountsPage(query: _query);
     }
+    if (_index == 4) {
+      return AdminCustomersPage(
+        customers: _customers,
+        customersError: _customersError,
+        orders: _orders,
+        ordersError: _ordersError,
+        query: _query,
+      );
+    }
 
     if (_ordersError != null) {
       return Center(
@@ -210,10 +244,13 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: AdminColors.sidebar,
+      width: double.infinity,
+      height: double.infinity,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-          child: Column(
+          child: SingleChildScrollView(
+           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Padding(
@@ -248,6 +285,13 @@ class _Sidebar extends StatelessWidget {
                 selected: index == 3,
                 onTap: () => onSelect(3),
               ),
+              const SizedBox(height: 6),
+              _NavItem(
+                icon: Icons.people_outline_rounded,
+                label: 'Pelanggan',
+                selected: index == 4,
+                onTap: () => onSelect(4),
+              ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
                 child: Divider(height: 1, color: AdminColors.line),
@@ -269,6 +313,7 @@ class _Sidebar extends StatelessWidget {
                 },
               ),
             ],
+           ),
           ),
         ),
       ),
@@ -519,12 +564,12 @@ class _TopBar extends StatelessWidget {
     if (wide) {
       return LayoutBuilder(builder: (context, box) {
       final showName = box.maxWidth >= 820;
+      final searchW = (box.maxWidth * 0.32).clamp(180.0, 330.0).toDouble();
       return Padding(
         padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
         child: Row(
           children: [
             Expanded(
-              flex: 2,
               child: Text(
                 title,
                 maxLines: 1,
@@ -537,13 +582,7 @@ class _TopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 16),
-            Flexible(
-              flex: 3,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 330),
-                child: _searchField(),
-              ),
-            ),
+            SizedBox(width: searchW, child: _searchField()),
             const SizedBox(width: 20),
             _bell(),
             const SizedBox(width: 16),
