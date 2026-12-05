@@ -74,7 +74,16 @@ class VoucherService {
   // Mengambil voucher yang masih tersedia.
   Future<Voucher?> getAvailableVoucher(String code) async {
     try {
-      final voucher = await getVoucherByCode(code);
+      Voucher? voucher;
+
+      try {
+        final direct = await _vouchers.doc(_normalizeCode(code)).get();
+        if (direct.exists) voucher = Voucher.fromDoc(direct);
+      } on FirebaseException catch (e) {
+        if (e.code != 'permission-denied') rethrow;
+      }
+
+      voucher ??= await getVoucherByCode(code);
 
       if (voucher == null) return null;
 

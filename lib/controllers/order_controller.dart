@@ -1,11 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import 'auth_controller.dart';
 import '../models/cart_item.dart';
 import '../models/order.dart';
 import '../models/product.dart';
+import '../models/voucher.dart';
 
 class OrderController extends ChangeNotifier {
   OrderController._();
@@ -88,7 +88,6 @@ class OrderController extends ChangeNotifier {
           .orderBy('createdAt', descending: true)
           .get();
 
-      // Hindari menampilkan data akun lama ketika sesi berubah.
       if (AuthController.currentUid != user.uid) {
         _orders.clear();
         _loadedUid = null;
@@ -199,46 +198,135 @@ Future<String?> createOrder({
     }
   }
 
-  try {
-    // Harga dan diskon tidak dikirim sebagai sumber kebenaran.
-    // Backend mengambil harga dan menghitung diskon sendiri.
-    final callable = FirebaseFunctions.instance.httpsCallable(
-      'createOrder',
-    );
+  // Hitung subtotal dari isi keranjang.
+  final subtotal = items.fold<int>(0, (sum, item) => sum + item.subtotal);
 
-    final response = await callable.call({
-      'items': items.map((item) {
-        return {
-          'name': item.product.name,
-          'size': item.size,
-          'quantity': item.quantity,
-        };
-      }).toList(),
+  if (subtotal <= 0) {
+    return 'Total belanja tidak valid.';
+  }
+
+  final voucherCodeValue = cleanVoucherCode ?? '';
+  DocumentReference<Map<String, dynamic>>? voucherRef;
+  var discount = 0;
+
+  if (voucherCodeValue.isNotEmpty) {
+    if (!RegExp(r'^[A-Z0-9_-]{3,30}$').hasMatch(voucherCodeValue)) {
+      return 'Format kode voucher tidak valid.';
+    }
+
+    try {
+      final ref = _db.collection('vouchers').doc(voucherCodeValue);
+      final snap = await ref.get();
+
+      if (!snap.exists) {
+        return 'Kode voucher tidak ditemukan.';
+      }
+
+      final voucher = Voucher.fromDoc(snap);
+      final now = DateTime.now();
+
+      final available = voucher.isActive &&
+          !now.isBefore(voucher.startAt) &&
+          !now.isAfter(voucher.endAt) &&
+          voucher.usedCount < voucher.usageLimit;
+
+      if (!available) {
+        return 'Voucher tidak aktif, kedaluwarsa, atau kuotanya habis.';
+      }
+
+      if (voucher.discountType == 'percentage') {
+        discount = (subtotal * voucher.discountValue / 100).round();
+        if (discount < 1) discount = 1;
+      } else if (voucher.discountType == 'fixed') {
+        discount = voucher.discountValue;
+      } else {
+        return 'Jenis diskon voucher tidak dikenal.';
+      }
+
+      if (discount > subtotal) discount = subtotal;
+
+      if (discount < 1) {
+        return 'Nilai diskon tidak valid.';
+      }
+
+      voucherRef = ref;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        return 'Voucher tidak tersedia, kedaluwarsa, atau kuotanya habis.';
+      }
+      return 'Gagal memeriksa voucher (${e.code}).';
+    } catch (_) {
+      return 'Data voucher tidak valid.';
+    }
+  }
+
+  final total = subtotal + shippingCost - discount;
+
+  try {
+    final orderRef = _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('orders')
+        .doc();
+
+    final orderData = <String, dynamic>{
+      'id': orderRef.id,
+      'uid': user.uid,
+      'items': [
+        for (final item in items)
+          {
+            'product': {
+              'name': item.product.name,
+              'category': item.product.category,
+              'price': item.product.price,
+              'imageUrl': item.product.imageUrl,
+              'rating': item.product.rating,
+              'description': item.product.description,
+              'sizes': item.product.sizes,
+            },
+            'size': item.size,
+            'quantity': item.quantity,
+            'subtotal': item.subtotal,
+          },
+      ],
+      'subtotal': subtotal,
+      'shippingCost': shippingCost,
+      'voucherCode': voucherCodeValue,
+      'discountAmount': discount,
+      'total': total,
       'customerName': cleanName,
       'phone': cleanPhone,
       'address': cleanAddress,
       'paymentMethod': paymentMethod,
-      'voucherCode': cleanVoucherCode ?? '',
-    });
+      'status': 'Diproses',
+      'createdAt': FieldValue.serverTimestamp(),
+    };
 
-    final result = Map<String, dynamic>.from(response.data as Map);
+    // Pesanan dan pemakaian voucher disimpan dalam satu batch, jadi
+    // kalau salah satunya ditolak, dua-duanya dibatalkan.
+    final batch = _db.batch();
+    batch.set(orderRef, orderData);
 
-    if (result['success'] != true ||
-        result['orderId'] == null) {
-      return 'Pesanan gagal dibuat. Silakan coba lagi.';
+    if (voucherRef != null) {
+      batch.update(voucherRef, {
+        'usedCount': FieldValue.increment(1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     }
 
-    // Ambil ulang pesanan dari Firestore setelah backend menyimpan.
+    await batch.commit();
+
+    // Ambil ulang pesanan dari Firestore setelah tersimpan.
     if (AuthController.currentUid == user.uid) {
       await loadOrders(forceRefresh: true);
     }
 
     return null;
-  } on FirebaseFunctionsException catch (e) {
-    return e.message ?? 'Pesanan gagal diproses (${e.code}).';
   } on FirebaseException catch (e) {
     if (e.code == 'permission-denied') {
-      return 'Akses pesanan ditolak. Periksa Firestore Rules.';
+      return voucherRef != null
+          ? 'Pesanan ditolak. Voucher mungkin baru saja habis atau Firestore Rules belum diperbarui.'
+          : 'Akses pesanan ditolak. Periksa Firestore Rules.';
     }
 
     if (e.code == 'unavailable') {
