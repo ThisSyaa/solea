@@ -108,8 +108,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   @override
   Widget build(BuildContext context) {
     final product = widget.product;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isWideScreen = screenWidth >= _kWideBreakpoint;
 
     return Scaffold(
       backgroundColor: context.sand,
@@ -125,13 +123,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           const SizedBox(width: 8),
         ],
       ),
-      bottomNavigationBar: isWideScreen
-          ? null
-          : _MobileStickyCartBar(
-              product: product,
-              selectedSize: _selectedSize,
-              onAddToCart: _addToCart,
-            ),
       body: StreamBuilder<List<_Review>>(
         stream: _reviewStream,
         builder: (context, snapshot) {
@@ -166,7 +157,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               );
 
               return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(pad, 8, pad, wide ? 48 : 28),
+                padding: EdgeInsets.fromLTRB(pad, 8, pad, 48),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1100),
@@ -214,62 +205,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             },
           );
         },
-      ),
-    );
-  }
-}
-
-class _MobileStickyCartBar extends StatelessWidget {
-  final Product product;
-  final int? selectedSize;
-  final VoidCallback onAddToCart;
-
-  const _MobileStickyCartBar({
-    required this.product,
-    required this.selectedSize,
-    required this.onAddToCart,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaceColor = Theme.of(context).colorScheme.surface;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        border: Border(top: BorderSide(color: context.line)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
-            children: [
-              _WishlistButton(product: product),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: ElevatedButton.icon(
-                    onPressed: onAddToCart,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.ink,
-                      minimumSize: const Size(double.infinity, 52),
-                    ),
-                    icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                    label: Text(
-                      selectedSize == null
-                          ? 'Tambah ke keranjang'
-                          : 'Tambah ke keranjang (EU $selectedSize)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -553,8 +488,6 @@ class _InfoPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onPrimaryColor = Theme.of(context).colorScheme.onPrimary;
-    final showInlineCartButtons =
-        MediaQuery.sizeOf(context).width >= _kWideBreakpoint;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -584,13 +517,9 @@ class _InfoPanel extends StatelessWidget {
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const Spacer(),
-            Flexible(
-              child: Text(
-                product.category,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: context.muted),
-              ),
+            Text(
+              product.category,
+              style: TextStyle(fontSize: 12, color: context.muted),
             ),
           ],
         ),
@@ -611,23 +540,17 @@ class _InfoPanel extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onReviewsTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 32),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  _Stars(rating: rating, size: 16),
-                  Text(
-                    reviews.total == 0
-                        ? 'Belum ada ulasan'
-                        : '${reviews.total} ulasan',
-                    style:
-                        TextStyle(fontSize: 12, color: context.muted),
-                  ),
-                ],
-              ),
+            child: Row(
+              children: [
+                _Stars(rating: rating, size: 16),
+                const SizedBox(width: 8),
+                Text(
+                  reviews.total == 0
+                      ? 'Belum ada ulasan'
+                      : '${reviews.total} ulasan',
+                  style: TextStyle(fontSize: 12, color: context.muted),
+                ),
+              ],
             ),
           ),
         ),
@@ -672,38 +595,35 @@ class _InfoPanel extends StatelessWidget {
         TextButton(
           onPressed: onSizeGuide,
           style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             alignment: Alignment.centerLeft,
             textStyle:
                 const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
           child: const Text('Panduan ukuran'),
         ),
-        if (showInlineCartButtons) ...[
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: ElevatedButton.icon(
-                    onPressed: onAddToCart,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.ink,
-                      minimumSize: const Size(double.infinity, 52),
-                    ),
-                    icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                    label: const Text('Tambah ke keranjang'),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: onAddToCart,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.ink,
                   ),
+                  icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                  label: const Text('Tambah ke keranjang'),
                 ),
               ),
-              const SizedBox(width: 12),
-              _WishlistButton(product: product),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 12),
+            _WishlistButton(product: product),
+          ],
+        ),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -713,11 +633,9 @@ class _InfoPanel extends StatelessWidget {
               color: context.muted,
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Ongkir flat ${formatRupiah(_kShippingFlat)}',
-                style: TextStyle(fontSize: 12, color: context.muted),
-              ),
+            Text(
+              'Ongkir flat ${formatRupiah(_kShippingFlat)}',
+              style: TextStyle(fontSize: 12, color: context.muted),
             ),
           ],
         ),
@@ -751,8 +669,8 @@ class _SizeBox extends StatelessWidget {
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            constraints: const BoxConstraints(minWidth: 60, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            width: 60,
+            height: 44,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? context.ink : colorScheme.surface,
@@ -765,7 +683,7 @@ class _SizeBox extends StatelessWidget {
               '$size',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: selected ? colorScheme.onPrimary : context.ink,
               ),
             ),
@@ -937,26 +855,22 @@ class _TabLabel extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.only(top: 6, bottom: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: selected ? context.ink : Colors.transparent,
-                    width: 2,
-                  ),
+          child: Container(
+            padding: const EdgeInsets.only(top: 6, bottom: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? context.ink : Colors.transparent,
+                  width: 2,
                 ),
               ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? context.ink : context.muted,
-                ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? context.ink : context.muted,
               ),
             ),
           ),
@@ -1019,16 +933,14 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 2,
+          SizedBox(
+            width: 140,
             child: Text(
               label,
               style: TextStyle(fontSize: 13, color: context.muted),
             ),
           ),
-          const SizedBox(width: 12),
           Expanded(
-            flex: 3,
             child: Text(
               value,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -1457,13 +1369,10 @@ class _RatingSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _Stars(rating: rating, size: 28, gap: 4),
+              _Stars(rating: rating, size: 30, gap: 4),
               Text(
                 rating.toStringAsFixed(1),
                 style: const TextStyle(
