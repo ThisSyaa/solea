@@ -49,3 +49,7 @@ app.*.map.json
 
 #json_serializable
 .vscode/launch.json
+
+/functions/node_modules/
+
+/functions/node_modules/

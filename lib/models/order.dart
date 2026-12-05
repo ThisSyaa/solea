@@ -10,6 +10,11 @@ class Order {
   final String phone;
   final String address;
   final String paymentMethod;
+
+  // Informasi voucher
+  final String? voucherCode;
+  final int discountAmount;
+
   String status;
 
   Order({
@@ -22,6 +27,8 @@ class Order {
     required this.phone,
     required this.address,
     required this.paymentMethod,
+    this.voucherCode,
+    this.discountAmount = 0,
     this.status = 'Diproses',
   });
 }

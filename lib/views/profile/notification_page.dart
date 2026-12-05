@@ -49,18 +49,12 @@ class _NotificationPageState
           30,
         ),
         children: [
-          Container(
-            decoration:
-                BoxDecoration(
-              color:
-                  context.card,
-              borderRadius:
-                  BorderRadius.circular(
-                20,
-              ),
-            ),
-            child: Column(
-              children: [
+          Material(
+          color: context.card,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
                 SwitchListTile(
                   value:
                       _orderNotification,

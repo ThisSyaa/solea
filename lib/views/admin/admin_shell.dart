@@ -9,6 +9,7 @@ import '../../services/admin_service.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_orders_page.dart';
 import 'admin_products_page.dart';
+import 'admin_discounts_page.dart';
 import 'admin_theme.dart';
 
 class AdminShell extends StatefulWidget {
@@ -19,7 +20,12 @@ class AdminShell extends StatefulWidget {
 }
 
 class _AdminShellState extends State<AdminShell> {
-  static const _titles = ['Dashboard', 'Pesanan', 'Produk'];
+  static const _titles = [
+  'Dashboard',
+  'Pesanan',
+  'Produk',
+  'Diskon',
+];
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _search = TextEditingController();
@@ -153,6 +159,9 @@ class _AdminShellState extends State<AdminShell> {
 
   Widget _page() {
     if (_index == 2) return AdminProductsPage(query: _query);
+    if (_index == 3) {
+    return AdminDiscountsPage(query: _query);
+    }
 
     if (_ordersError != null) {
       return Center(
@@ -231,6 +240,13 @@ class _Sidebar extends StatelessWidget {
                 label: 'Produk',
                 selected: index == 2,
                 onTap: () => onSelect(2),
+              ),
+              const SizedBox(height: 6),
+              _NavItem(
+                icon: Icons.local_offer_outlined,
+                label: 'Diskon',
+                selected: index == 3,
+                onTap: () => onSelect(3),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
