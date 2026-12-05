@@ -6,6 +6,7 @@ import '../../core/app_helpers.dart';
 import '../../core/app_theme.dart';
 import '../../core/app_routes.dart';
 import '../../models/product.dart';
+import '../../core/breakpoints.dart';
 
 enum AllProductsMode { categories, featured, popular }
 
@@ -71,7 +72,6 @@ class _AllProductsPageState extends State<AllProductsPage> {
 
     switch (_sort) {
       case _ProductSort.recommended:
-        // Menggunakan urutan asli ProductController.
         break;
 
       case _ProductSort.priceLowToHigh:
@@ -165,9 +165,9 @@ class _AllProductsPageState extends State<AllProductsPage> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
 
-    final horizontalPadding = width < 600
+    final horizontalPadding = width < Bp.compact
         ? 16.0
-        : width < 900
+        : width < Bp.medium
         ? 24.0
         : 32.0;
 
@@ -302,9 +302,9 @@ class _AllProductsPageState extends State<AllProductsPage> {
   Widget _buildCategoryGrid() {
     final width = MediaQuery.sizeOf(context).width;
 
-    final columns = width >= 1100
+    final columns = width >= Bp.large
         ? 4
-        : width >= 700
+        : width >= Bp.compact
         ? 3
         : 2;
 
@@ -316,7 +316,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
         crossAxisCount: columns,
         crossAxisSpacing: 14,
         mainAxisSpacing: 14,
-        childAspectRatio: width < 500 ? 0.82 : 0.95,
+        childAspectRatio: (width < 500 ? 0.82 : 0.95) / Bp.textK(context),
       ),
       itemBuilder: (context, index) {
         final category = _categories[index];
@@ -459,23 +459,21 @@ class _AllProductsPageState extends State<AllProductsPage> {
     final products = _products;
     final width = MediaQuery.sizeOf(context).width;
 
-    final columns = width >= 1200
+    final columns = width >= Bp.large
         ? 4
-        : width >= 850
+        : width >= Bp.medium
         ? 3
         : 2;
 
     final imageHeight = width < 500
         ? 140.0
-        : width < 850
+        : width < Bp.medium
         ? 170.0
-        : width < 1200
+        : width < Bp.large
         ? 190.0
         : 215.0;
 
-    // Tinggi kartu disesuaikan dengan gambar dan teks.
-    // Tidak ada Spacer yang mendorong harga ke bawah.
-    final cardHeight = imageHeight + 112.0;
+    final cardHeight = imageHeight + 112.0 * Bp.textK(context);
 
     if (products.isEmpty) {
       return Container(

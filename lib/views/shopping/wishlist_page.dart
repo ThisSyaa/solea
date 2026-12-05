@@ -10,13 +10,8 @@ import '../../core/app_routes.dart';
 import '../../core/app_theme.dart';
 import '../../core/home_button.dart';
 import '../../models/product.dart';
+import '../../core/breakpoints.dart';
 
-// ============================================================
-// WARNA PER KATEGORI
-// Dipakai untuk label di foto, chip filter, bayangan saat hover,
-// dan warna tombol keranjang. Kategori yang tidak dikenal memakai
-// warna utama aplikasi.
-// ============================================================
 
 Color _categoryColor(BuildContext context, String category) {
   switch (category.toLowerCase()) {
@@ -45,7 +40,6 @@ class WishlistPage extends StatefulWidget {
 }
 
 class _WishlistPageState extends State<WishlistPage> {
-  /// Kategori yang sedang dipilih di chip filter. null = semua.
   String? _filter;
 
   // =========================================================
@@ -108,7 +102,6 @@ class _WishlistPageState extends State<WishlistPage> {
 
     if (confirmed != true) return;
 
-    // products adalah salinan daftar, jadi aman di-loop sambil menghapus.
     for (final product in controller.products) {
       controller.toggle(product);
     }
@@ -174,7 +167,6 @@ class _WishlistPageState extends State<WishlistPage> {
             return const _WishlistEmpty();
           }
 
-          // Daftar kategori (urut kemunculan) + jumlahnya.
           final categories = <String>[];
           final counts = <String, int>{};
           for (final p in products) {
@@ -182,7 +174,6 @@ class _WishlistPageState extends State<WishlistPage> {
             counts[p.category] = (counts[p.category] ?? 0) + 1;
           }
 
-          // Kalau kategori yang dipilih sudah tidak ada, kembali ke "Semua".
           final active = (_filter != null && counts.containsKey(_filter))
               ? _filter
               : null;
@@ -198,7 +189,7 @@ class _WishlistPageState extends State<WishlistPage> {
               const maxContentWidth = 1180.0;
               const gap = 16.0;
 
-              final basePadding = constraints.maxWidth < 700 ? 16.0 : 24.0;
+              final basePadding = constraints.maxWidth < Bp.compact ? 16.0 : 24.0;
               final centered = (constraints.maxWidth - maxContentWidth) / 2;
               final side = centered > basePadding ? centered : basePadding;
 
@@ -212,7 +203,6 @@ class _WishlistPageState extends State<WishlistPage> {
 
               return CustomScrollView(
                 slivers: [
-                  // HEADER: jumlah item, estimasi total, hapus semua
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(side, 8, side, 14),
                     sliver: SliverToBoxAdapter(
@@ -306,7 +296,7 @@ class _WishlistPageState extends State<WishlistPage> {
                         crossAxisCount: columns,
                         crossAxisSpacing: gap,
                         mainAxisSpacing: gap,
-                        mainAxisExtent: cardWidth + 142,
+                        mainAxisExtent: cardWidth + 142 * Bp.textK(context),
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -494,7 +484,6 @@ class _WishlistCardState extends State<_WishlistCard>
     super.dispose();
   }
 
-  /// Kartu mengecil dan memudar dulu, baru dihapus dari wishlist.
   void _handleRemove() {
     if (_removing) return;
     setState(() => _removing = true);
@@ -889,13 +878,6 @@ class _SizePickerSheet extends StatelessWidget {
   }
 }
 
-// ============================================================
-// TAMPILAN WISHLIST KOSONG
-// Ilustrasi hati beranimasi (digambar dengan kode, jadi tidak
-// butuh file GIF/Lottie dan tetap tajam di semua ukuran layar).
-// Gayanya disamakan dengan tampilan keranjang kosong.
-// ============================================================
-
 class _WishlistEmpty extends StatefulWidget {
   const _WishlistEmpty();
 
@@ -914,7 +896,6 @@ class _WishlistEmptyState extends State<_WishlistEmpty>
   void initState() {
     super.initState();
 
-    // Hormati pengaturan "kurangi animasi" dari sistem.
     final reduceMotion = WidgetsBinding
         .instance
         .platformDispatcher
@@ -952,7 +933,6 @@ class _WishlistEmptyState extends State<_WishlistEmpty>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Ilustrasi hanya dekorasi: tidak perlu dibacakan screen reader.
                 ExcludeSemantics(
                   child: RepaintBoundary(
                     child: SizedBox(
@@ -1021,9 +1001,6 @@ class _WishlistEmptyState extends State<_WishlistEmpty>
   }
 }
 
-/// Hati besar yang melayang naik-turun pelan sambil berdetak, dengan
-/// bayangan yang mengecil saat naik, hati-hati kecil yang melayang naik,
-/// dan kilauan bintang.
 class _EmptyWishlistPainter extends CustomPainter {
   final Animation<double> loop;
 
@@ -1051,11 +1028,9 @@ class _EmptyWishlistPainter extends CustomPainter {
     _paintBackdrop(canvas, size);
     _paintShadow(canvas, size, lift);
 
-    // Hati kecil yang melayang naik di kiri dan kanan hati besar.
     _floatingHeart(canvas, Offset(cx - 76, 0), 0.20, roseColor, t, 0.00);
     _floatingHeart(canvas, Offset(cx + 78, 0), 0.16, forestColor, t, 0.50);
 
-    // Hati besar: melayang + miring sedikit + berdetak dua kali per putaran.
     final beat = math.pow(math.max(0.0, math.sin(t * 4 * math.pi)), 4);
     final scale = 1 + 0.05 * beat;
 
@@ -1067,7 +1042,6 @@ class _EmptyWishlistPainter extends CustomPainter {
     _paintHeart(canvas);
     canvas.restore();
 
-    // Kilauan di sekitar hati.
     _sparkle(canvas, Offset(cx - 90, 40), 9, _amber, t, 0.00);
     _sparkle(canvas, Offset(cx + 92, 48), 7, forestColor, t, 0.33);
     _sparkle(canvas, Offset(cx + 60, 14), 5, _amber, t, 0.62);
@@ -1101,7 +1075,6 @@ class _EmptyWishlistPainter extends CustomPainter {
     );
   }
 
-  /// Bentuk hati pada kotak lokal 110 x 92 (titik tengah 55, 46).
   Path _heartPath() {
     return Path()
       ..moveTo(55, 90)
@@ -1119,7 +1092,6 @@ class _EmptyWishlistPainter extends CustomPainter {
 
     canvas.drawPath(heart, Paint()..color = fillColor);
 
-    // Garis kilap di lengkungan kiri atas, seperti kisi-kisi pada keranjang.
     final shine = Paint()
       ..color = inkColor.withValues(alpha: 0.16)
       ..style = PaintingStyle.stroke
@@ -1133,7 +1105,6 @@ class _EmptyWishlistPainter extends CustomPainter {
       shine,
     );
 
-    // Hati kecil berwarna di tengah.
     canvas.save();
     canvas.translate(55, 44);
     canvas.scale(0.34);
@@ -1152,7 +1123,6 @@ class _EmptyWishlistPainter extends CustomPainter {
     );
   }
 
-  /// Hati kecil yang naik pelan, bergoyang, lalu memudar.
   void _floatingHeart(
     Canvas canvas,
     Offset anchor,

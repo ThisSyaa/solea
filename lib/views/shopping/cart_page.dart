@@ -7,6 +7,7 @@ import '../../core/app_theme.dart';
 import '../../models/cart_item.dart';
 import 'checkout_page.dart';
 import '../../core/home_button.dart';
+import '../../core/breakpoints.dart';
 
 class CartPage extends StatelessWidget {
   const CartPage({super.key});
@@ -39,7 +40,7 @@ class CartPage extends StatelessWidget {
 
           return LayoutBuilder(
             builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 850;
+              final wide = constraints.maxWidth >= Bp.medium;
               final list = ListView.separated(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                 itemCount: cart.items.length,
@@ -56,12 +57,39 @@ class CartPage extends StatelessWidget {
               );
 
               if (wide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: list),
-                    SizedBox(width: 360, child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(0, 10, 20, 24), child: summary)),
-                  ],
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1200),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: list),
+                        SizedBox(
+                          width: 360,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(0, 10, 20, 24),
+                            child: summary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              if (constraints.maxHeight < 560) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  child: Column(
+                    children: [
+                      for (final item in cart.items) ...[
+                        _CartItemTile(item: item),
+                        const SizedBox(height: 12),
+                      ],
+                      summary,
+                    ],
+                  ),
                 );
               }
 
@@ -104,17 +132,37 @@ class _CartItemTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.product.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Text(
+                  item.product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
                 const SizedBox(height: 4),
-                Text('Ukuran ${item.size} • ${formatRupiah(item.product.price)}', style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  'Ukuran ${item.size} • ${formatRupiah(item.product.price)}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     _QtyButton(icon: Icons.remove_rounded, onTap: () => cart.decrement(item)),
-                    SizedBox(width: 40, child: Center(child: Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.w800)))),
+                    SizedBox(width: 32, child: Center(child: Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.w800)))),
                     _QtyButton(icon: Icons.add_rounded, onTap: () => cart.increment(item)),
-                    const Spacer(),
-                    Text(formatRupiah(item.subtotal), style: const TextStyle(fontWeight: FontWeight.w900)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          formatRupiah(item.subtotal),
+                          maxLines: 1,
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],

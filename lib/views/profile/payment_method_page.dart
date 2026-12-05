@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/home_button.dart';
+import '../../core/breakpoints.dart';
 
 class PaymentMethodPage
     extends StatefulWidget {
@@ -42,13 +43,7 @@ class _PaymentMethodPageState
         ],
       ),
       body: ListView(
-        padding:
-            const EdgeInsets.fromLTRB(
-          20,
-          10,
-          20,
-          30,
-        ),
+        padding: Bp.pagePadding(context),
         children: [
           Container(
             decoration:

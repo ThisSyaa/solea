@@ -6,6 +6,7 @@ import '../../controllers/order_controller.dart';
 import '../../core/app_helpers.dart';
 import '../../core/app_theme.dart';
 import '../../models/order.dart';
+import '../../core/breakpoints.dart';
 
 class OrderPage extends StatefulWidget {
   final bool showSuccess;
@@ -136,7 +137,7 @@ class _OrderPageState extends State<OrderPage> {
             },
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
+              padding: Bp.pagePadding(context, top: 8),
               itemCount: orders.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (_, index) {

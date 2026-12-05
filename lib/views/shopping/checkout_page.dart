@@ -12,6 +12,7 @@ import '../../core/app_routes.dart';
 import '../../core/app_theme.dart';
 import '../../core/home_button.dart';
 import '../order/order_page.dart';
+import '../../core/breakpoints.dart';
 
 const int _shippingCost = 15000;
 
@@ -360,7 +361,7 @@ Future<void> _applyVoucher() async {
             key: _formKey,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 850;
+                final wide = constraints.maxWidth >= Bp.medium;
 
                 if (wide) {
                   return SingleChildScrollView(

@@ -8,10 +8,10 @@ import '../../core/app_theme.dart';
 import '../../core/product_search.dart';
 import '../../models/product.dart';
 import 'nav_search_field.dart';
+import '../../core/breakpoints.dart';
 
 enum _ResultSort { related, priceLowToHigh, priceHighToLow, rating }
 
-/// Halaman hasil pencarian: daftar produk (grid) + pilihan urutan.
 class SearchResultsPage extends StatefulWidget {
   final String query;
 
@@ -141,7 +141,7 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final maxWidth = constraints.maxWidth > 1200 ? 1180.0 : 1000.0;
-                  final basePadding = constraints.maxWidth < 700 ? 16.0 : 24.0;
+                  final basePadding = constraints.maxWidth < Bp.compact ? 16.0 : 24.0;
                   final sidePadding = (constraints.maxWidth - maxWidth) / 2 >
                           basePadding
                       ? (constraints.maxWidth - maxWidth) / 2

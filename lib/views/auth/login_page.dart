@@ -6,6 +6,7 @@ import 'register_page.dart';
 import '../../core/auth_feedback_dialog.dart';
 import '../../core/google_sign_in_button.dart';
 import '../../core/themed_logo.dart';
+import '../../core/breakpoints.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -137,7 +138,7 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 900;
+            final isDesktop = constraints.maxWidth >= Bp.medium;
 
             if (isDesktop) {
               return Row(

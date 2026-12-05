@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/app_routes.dart';
 import '../../core/app_theme.dart';
+import '../../core/breakpoints.dart';
 
 class ServicesPage extends StatelessWidget {
   const ServicesPage({super.key});
@@ -15,15 +16,12 @@ class ServicesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
-    final columns = width >= 1050
+    final columns = width >= Bp.large
         ? 3
-        : width >= 650
+        : width >= Bp.compact
         ? 2
         : 1;
-    final padding = width < 600 ? 18.0 : 30.0;
-
-    // Hubungkan nilai ini dengan jumlah data dari database.
-    // Nilai awal 0 agar tidak menampilkan angka palsu.
+    final padding = width < Bp.compact ? 18.0 : 30.0;
     const jumlahPesanan = 0;
     const jumlahAlamat = 0;
     const jumlahMetodePembayaran = 0;
@@ -139,7 +137,7 @@ class ServicesPage extends StatelessWidget {
                   'Semua kebutuhanmu, dalam satu tempat.',
                   style: GoogleFonts.poppins(
                     color: context.ink,
-                    fontSize: width < 600 ? 23 : 30,
+                    fontSize: width < Bp.compact ? 23 : 30,
                     fontWeight: FontWeight.w700,
                     height: 1.35,
                   ),
@@ -163,7 +161,9 @@ class ServicesPage extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     children: [
                       _PromoBanner(
-                        width: width < 600 ? 320 : 760,
+                        width: (width < Bp.compact ? 320.0 : 760.0)
+                            .clamp(0.0, width - padding * 2)
+                            .toDouble(),
                         icon: Icons.directions_run_rounded,
                         title: '✨ SOLEA Privilege',
                         description:
@@ -172,7 +172,9 @@ class ServicesPage extends StatelessWidget {
                       ),
                       const SizedBox(width: 16),
                       _PromoBanner(
-                        width: width < 600 ? 280 : 390,
+                        width: (width < Bp.compact ? 280.0 : 390.0)
+                            .clamp(0.0, width - padding * 2)
+                            .toDouble(),
                         icon: Icons.confirmation_number_outlined,
                         title: 'Klaim Voucher Diskon',
                         description: 'Temukan penawaran menarik dari SOLEA.',
@@ -192,7 +194,8 @@ class ServicesPage extends StatelessWidget {
                     crossAxisCount: columns,
                     crossAxisSpacing: 20,
                     mainAxisSpacing: 20,
-                    mainAxisExtent: width < 600 ? 190 : 212,
+                    mainAxisExtent:
+                        (width < Bp.compact ? 190.0 : 212.0) * Bp.textK(context),
                   ),
                   itemBuilder: (context, index) {
                     return _ServiceCard(data: services[index], index: index);

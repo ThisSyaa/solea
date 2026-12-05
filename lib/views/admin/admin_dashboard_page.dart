@@ -4,6 +4,7 @@ import '../../models/admin_models.dart';
 import 'admin_charts.dart';
 import 'admin_theme.dart';
 import 'admin_widgets.dart';
+import '../../core/breakpoints.dart';
 
 /// Target pendapatan per bulan (Rupiah). Ubah sesuai kebutuhan.
 const int kMonthlyTarget = 10000000;
@@ -171,7 +172,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final wide = box.maxWidth >= 1100;
+        final wide = box.maxWidth >= 1000;
         final pad = box.maxWidth >= 700 ? 28.0 : 16.0;
         final inner = box.maxWidth - pad * 2;
 
@@ -189,6 +190,8 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
   Widget _wide(_Stats s, double w) {
     const gap = 24.0;
+    // Tinggi kartu ikut skala teks agar tidak overflow.
+    final k = Bp.textK(context);
     final col = (w - gap * 3) / 4;
     final stats = _statCards(s);
 
@@ -202,7 +205,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               child: Column(
                 children: [
                   SizedBox(
-                    height: 124,
+                    height: 124 * k,
                     child: Row(
                       children: [
                         Expanded(child: stats[0]),
@@ -215,7 +218,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   ),
                   const SizedBox(height: gap),
                   SizedBox(
-                    height: 360,
+                    height: 360 * k,
                     child: Row(
                       children: [
                         SizedBox(
@@ -233,7 +236,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             const SizedBox(width: gap),
             Expanded(
               child: SizedBox(
-                height: 124 + gap + 360,
+                height: (124 + 360) * k + gap,
                 child: _categoriesCard(s),
               ),
             ),
@@ -241,7 +244,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         ),
         const SizedBox(height: gap),
         SizedBox(
-          height: 342,
+          height: 342 * k,
           child: Row(
             children: [
               SizedBox(width: col, child: _paymentCard(s)),
@@ -258,8 +261,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
   Widget _compact(_Stats s, double w) {
     const gap = 20.0;
+    final k = Bp.textK(context);
     final stats = _statCards(s);
-    Widget box(double h, Widget c) => SizedBox(height: h, child: c);
+    Widget box(double h, Widget c) => SizedBox(height: h * k, child: c);
 
     return Column(
       children: [

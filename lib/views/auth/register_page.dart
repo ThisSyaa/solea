@@ -4,6 +4,7 @@ import '../../controllers/auth_controller.dart';
 import '../../core/app_theme.dart';
 import '../../core/auth_feedback_dialog.dart';
 import '../../core/google_sign_in_button.dart';
+import '../../core/breakpoints.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -190,7 +191,7 @@ class _RegisterPageState extends State<RegisterPage> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 900;
+            final isDesktop = constraints.maxWidth >= Bp.medium;
 
             if (isDesktop) {
               return Row(
@@ -535,7 +536,7 @@ class _RegisterForm extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (MediaQuery.of(context).size.width >= 900) ...[
+                if (MediaQuery.of(context).size.width >= Bp.medium) ...[
                   Row(
                     children: [
                       IconButton(

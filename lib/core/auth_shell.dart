@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
+import 'breakpoints.dart';
 
-/// Kerangka halaman untuk Login & Register.
-///
-/// Di layar lebar (browser desktop) tampil 2 kolom: panel brand di kiri,
-/// form di kanan. Di layar sempit (HP) otomatis jadi 1 kolom dengan
-/// header ringkas di atas.
 class AuthShell extends StatelessWidget {
   final String headline;
   final String tagline;
@@ -23,7 +19,7 @@ class AuthShell extends StatelessWidget {
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final isWide = constraints.maxWidth >= 880;
+          final isWide = constraints.maxWidth >= Bp.medium;
 
           final form = Center(
             child: SingleChildScrollView(

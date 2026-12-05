@@ -8,6 +8,7 @@ import '../../core/app_routes.dart';
 import '../../core/editable_user_avatar.dart';
 
 import 'personal_info_page.dart';
+import '../../core/breakpoints.dart';
 
 class ProfilePage extends StatefulWidget {
   final String name;
@@ -178,7 +179,7 @@ class _ProfilePageState extends State<ProfilePage> {
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
 
-                if (width >= 1000) {
+                if (width >= Bp.medium) {
                   return _DesktopProfile(
                     name: _name,
                     email: _email,
@@ -214,7 +215,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   email: _email,
                   orderCount: orderCount,
                   wishlistCount: wishlistCount,
-                  isTablet: width >= 650,
+                  isTablet: width >= Bp.compact,
                   onEditProfile: _openPersonalInfo,
                   onOrdersTap: _openOrders,
                   onWishlistTap: _openWishlist,
@@ -630,7 +631,7 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= 1000;
+    final desktop = MediaQuery.sizeOf(context).width >= Bp.medium;
 
     return Container(
       padding: EdgeInsets.all(desktop ? 26 : 20),

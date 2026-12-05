@@ -445,7 +445,7 @@ class _TopBar extends StatelessWidget {
     );
   }
 
-  Widget _profile(BuildContext context) {
+  Widget _profile(BuildContext context, {bool showName = true}) {
     final name = AuthController.currentName ??
         AuthController.firebaseUser?.displayName ??
         'Admin';
@@ -477,7 +477,7 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ),
-          if (wide) ...[
+          if (wide && showName) ...[
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -517,27 +517,41 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (wide) {
+      return LayoutBuilder(builder: (context, box) {
+      final showName = box.maxWidth >= 820;
       return Padding(
         padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
         child: Row(
           children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                color: AdminColors.ink,
+            Expanded(
+              flex: 2,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  color: AdminColors.ink,
+                ),
               ),
             ),
-            const Spacer(),
-            SizedBox(width: 330, child: _searchField()),
+            const SizedBox(width: 16),
+            Flexible(
+              flex: 3,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 330),
+                child: _searchField(),
+              ),
+            ),
             const SizedBox(width: 20),
             _bell(),
             const SizedBox(width: 16),
-            _profile(context),
+            _profile(context, showName: showName),
           ],
         ),
       );
+      });
     }
 
     return Padding(
