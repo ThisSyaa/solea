@@ -218,7 +218,7 @@ Future<void> _applyVoucher() async {
     }
 
     final discount = voucher.calculateDiscount(
-      CartController.instance.subtotal,
+      CartController.instance.selectedSubtotal,
     );
 
     if (discount <= 0) {
@@ -263,12 +263,12 @@ Future<void> _applyVoucher() async {
 
     final cart = CartController.instance;
 
-    if (cart.items.isEmpty) {
-      _showMessage('Keranjang kamu masih kosong.');
+    if (cart.selectedItems.isEmpty) {
+      _showMessage('Pilih minimal satu produk untuk dibeli.');
       return;
     }
 
-    final items = cart.snapshot();
+    final items = cart.selectedSnapshot();
 
     setState(() {
       _isPlacingOrder = true;
@@ -296,9 +296,9 @@ Future<void> _applyVoucher() async {
       return;
     }
 
-    // Kosongkan keranjang hanya setelah Firestore mengonfirmasi
+    // Hapus item terpilih dari keranjang hanya setelah Firestore mengonfirmasi
     // bahwa dokumen pesanan berhasil disimpan.
-    cart.clear();
+    cart.removeSelected();
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -351,13 +351,13 @@ Future<void> _applyVoucher() async {
       body: AnimatedBuilder(
         animation: cart,
         builder: (context, _) {
-          if (cart.items.isEmpty) {
+          if (cart.selectedItems.isEmpty) {
             return _EmptyCheckout(
               onBack: () => Navigator.of(context).maybePop(),
             );
           }
 
-          final subtotal = cart.subtotal;
+          final subtotal = cart.selectedSubtotal;
           final total = subtotal - _discountAmount + _shippingCost;
 
           final form = _AddressForm(
@@ -417,7 +417,7 @@ Future<void> _applyVoucher() async {
             shippingCost: _shippingCost,
             discountAmount: _discountAmount,
             total: total,
-            itemCount: cart.totalItems,
+            itemCount: cart.selectedTotalItems,
             isSaving: _isPlacingOrder,
             onOrder: _placeOrder,
           );

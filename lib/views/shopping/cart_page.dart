@@ -41,19 +41,33 @@ class CartPage extends StatelessWidget {
           return LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= Bp.medium;
+              final selectAllBar = _SelectAllBar(
+                isAllSelected: cart.isAllSelected,
+                selectedCount: cart.selectedItems.length,
+                totalCount: cart.items.length,
+                onChanged: cart.toggleSelectAll,
+              );
               final list = ListView.separated(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                itemCount: cart.items.length,
+                itemCount: cart.items.length + 1,
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (_, index) => _CartItemTile(item: cart.items[index]),
+                itemBuilder: (_, index) => index == 0
+                    ? selectAllBar
+                    : _CartItemTile(item: cart.items[index - 1]),
               );
 
+              final hasSelection = cart.selectedItems.isNotEmpty;
               final summary = _CartSummary(
-                subtotal: cart.subtotal,
-                onCheckout: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CheckoutPage()),
-                ),
+                subtotal: cart.selectedSubtotal,
+                hasSelection: hasSelection,
+                onCheckout: hasSelection
+                    ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const CheckoutPage(),
+                          ),
+                        )
+                    : null,
               );
 
               if (wide) {
@@ -83,6 +97,8 @@ class CartPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                   child: Column(
                     children: [
+                      selectAllBar,
+                      const SizedBox(height: 12),
                       for (final item in cart.items) ...[
                         _CartItemTile(item: item),
                         const SizedBox(height: 12),
@@ -107,6 +123,50 @@ class CartPage extends StatelessWidget {
   }
 }
 
+class _SelectAllBar extends StatelessWidget {
+  final bool isAllSelected;
+  final int selectedCount;
+  final int totalCount;
+  final ValueChanged<bool> onChanged;
+
+  const _SelectAllBar({
+    required this.isAllSelected,
+    required this.selectedCount,
+    required this.totalCount,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: context.card,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Checkbox(
+            value: isAllSelected,
+            activeColor: context.forest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            onChanged: (value) => onChanged(value ?? false),
+          ),
+          Text(
+            'Pilih semua ($selectedCount/$totalCount)',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CartItemTile extends StatelessWidget {
   final CartItem item;
   const _CartItemTile({required this.item});
@@ -119,6 +179,14 @@ class _CartItemTile extends StatelessWidget {
       decoration: BoxDecoration(color: context.card, borderRadius: BorderRadius.circular(18)),
       child: Row(
         children: [
+          Checkbox(
+            value: cart.isSelected(item),
+            activeColor: context.forest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+            ),
+            onChanged: (_) => cart.toggleSelected(item),
+          ),
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: SizedBox(
@@ -201,12 +269,17 @@ class _QtyButton extends StatelessWidget {
 
 class _CartSummary extends StatelessWidget {
   final int subtotal;
-  final VoidCallback onCheckout;
-  const _CartSummary({required this.subtotal, required this.onCheckout});
+  final bool hasSelection;
+  final VoidCallback? onCheckout;
+  const _CartSummary({
+    required this.subtotal,
+    required this.hasSelection,
+    required this.onCheckout,
+  });
 
   @override
   Widget build(BuildContext context) {
-    const shipping = 15000;
+    final shipping = hasSelection ? 15000 : 0;
     final total = subtotal + shipping;
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -219,7 +292,7 @@ class _CartSummary extends StatelessWidget {
           const SizedBox(height: 18),
           _SummaryRow(label: 'Subtotal', value: formatRupiah(subtotal)),
           const SizedBox(height: 10),
-          const _SummaryRow(label: 'Ongkir', value: 'Rp 15.000'),
+          _SummaryRow(label: 'Ongkir', value: formatRupiah(shipping)),
           const Divider(height: 28),
           _SummaryRow(label: 'Total', value: formatRupiah(total), bold: true),
           const SizedBox(height: 18),
