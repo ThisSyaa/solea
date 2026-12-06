@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
 import '../../core/app_theme.dart';
 import '../../core/home_button.dart';
+import '../../core/osm_address_map.dart';
 
 class AddressPage extends StatefulWidget {
   const AddressPage({super.key});
@@ -30,6 +31,8 @@ class _AddressPageState extends State<AddressPage> {
   List<UserAddress> _addresses = [];
   String? _editingId;
   bool _setAsPrimary = false;
+  double? _selectedLat;
+  double? _selectedLng;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -78,6 +81,8 @@ class _AddressPageState extends State<AddressPage> {
             _phoneController.clear();
             _addressController.clear();
             _setAsPrimary = true;
+            _selectedLat = null;
+            _selectedLng = null;
           }
         }
         _isLoading = false;
@@ -107,6 +112,8 @@ class _AddressPageState extends State<AddressPage> {
     setState(() {
       _editingId = null;
       _setAsPrimary = _addresses.isEmpty;
+      _selectedLat = null;
+      _selectedLng = null;
       _isEditing = true;
     });
   }
@@ -121,6 +128,8 @@ class _AddressPageState extends State<AddressPage> {
     setState(() {
       _editingId = item.id;
       _setAsPrimary = item.isPrimary;
+      _selectedLat = item.latitude;
+      _selectedLng = item.longitude;
       _isEditing = true;
     });
   }
@@ -162,6 +171,8 @@ class _AddressPageState extends State<AddressPage> {
         phone: _phoneController.text.trim(),
         address: _addressController.text.trim(),
         isPrimary: _setAsPrimary,
+        latitude: _selectedLat,
+        longitude: _selectedLng,
       );
     } catch (_) {
       error = 'Terjadi kesalahan saat menyimpan alamat.';
@@ -1011,6 +1022,23 @@ class _AddressPageState extends State<AddressPage> {
                 color: context.muted,
               ),
             ),
+            const SizedBox(height: 18),
+
+            OsmAddressMap(
+              latitude: _selectedLat,
+              longitude: _selectedLng,
+              initialSearchText: _addressController.text,
+              onLocationPicked: (pickedAddress, lat, lng) {
+                setState(() {
+                  _selectedLat = lat;
+                  _selectedLng = lng;
+                  if (pickedAddress.isNotEmpty) {
+                    _addressController.text = pickedAddress;
+                  }
+                });
+              },
+            ),
+
             const SizedBox(height: 18),
 
             const FieldLabel('Alamat lengkap'),

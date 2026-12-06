@@ -14,6 +14,8 @@ class UserAddress {
   final String address;
   final bool isPrimary;
   final DateTime? createdAt;
+  final double? latitude;
+  final double? longitude;
 
   const UserAddress({
     required this.id,
@@ -24,6 +26,8 @@ class UserAddress {
     required this.address,
     required this.isPrimary,
     this.createdAt,
+    this.latitude,
+    this.longitude,
   });
 }
 
@@ -638,7 +642,14 @@ class AuthController {
         'isPrimary': item.isPrimary,
         'createdAtMs':
             (item.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+        if (item.latitude != null) 'latitude': item.latitude,
+        if (item.longitude != null) 'longitude': item.longitude,
       };
+
+  static double? _toNullableDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '');
+  }
 
   static UserAddress? _addressFromMap(Map<dynamic, dynamic> raw) {
     final name = raw['name']?.toString() ?? '';
@@ -671,6 +682,8 @@ class AuthController {
       address: address,
       isPrimary: isPrimary,
       createdAt: createdAt,
+      latitude: _toNullableDouble(raw['latitude']),
+      longitude: _toNullableDouble(raw['longitude']),
     );
   }
 
@@ -698,6 +711,8 @@ class AuthController {
         address: first.address,
         isPrimary: true,
         createdAt: first.createdAt,
+        latitude: first.latitude,
+        longitude: first.longitude,
       );
     }
 
@@ -896,6 +911,8 @@ class AuthController {
         address: data['address']?.toString() ?? '',
         isPrimary: true,
         createdAt: createdAt,
+        latitude: _toNullableDouble(data['latitude']),
+        longitude: _toNullableDouble(data['longitude']),
       ),
     ];
   }
@@ -933,6 +950,8 @@ class AuthController {
     required String phone,
     required String address,
     bool isPrimary = false,
+    double? latitude,
+    double? longitude,
   }) async {
     final user = _auth.currentUser;
 
@@ -1003,6 +1022,8 @@ class AuthController {
               address: item.address,
               isPrimary: effectiveIsPrimary ? false : item.isPrimary,
               createdAt: item.createdAt,
+              latitude: item.latitude,
+              longitude: item.longitude,
             ),
         UserAddress(
           id: targetId,
@@ -1013,6 +1034,8 @@ class AuthController {
           address: cleanAddress,
           isPrimary: effectiveIsPrimary,
           createdAt: existingCreatedAt ?? DateTime.now(),
+          latitude: latitude,
+          longitude: longitude,
         ),
       ];
 
@@ -1061,6 +1084,8 @@ class AuthController {
             address: item.address,
             isPrimary: item.id == id,
             createdAt: item.createdAt,
+            latitude: item.latitude,
+            longitude: item.longitude,
           ),
       ];
 
