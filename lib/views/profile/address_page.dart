@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../controllers/auth_controller.dart';
@@ -13,27 +12,44 @@ class AddressPage extends StatefulWidget {
 }
 
 class _AddressPageState extends State<AddressPage> {
+  static const List<String> _titleSuggestions = [
+    'Rumah',
+    'Kantor',
+    'Kos',
+    'Apartemen',
+  ];
+
   final _formKey = GlobalKey<FormState>();
 
+  final _titleController = TextEditingController();
+  final _infoController = TextEditingController();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
 
+  List<UserAddress> _addresses = [];
+  String? _editingId;
+  bool _setAsPrimary = false;
+
   bool _isLoading = true;
   bool _isSaving = false;
-  bool _hasAddress = false;
   bool _isEditing = false;
+  String? _busyAddressId;
 
   String? _loadError;
+
+  bool get _hasAddress => _addresses.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-    _loadAddress();
+    _loadAddresses();
   }
 
   @override
   void dispose() {
+    _titleController.dispose();
+    _infoController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _addressController.dispose();
@@ -41,24 +57,29 @@ class _AddressPageState extends State<AddressPage> {
   }
 
   // =========================================================
-  // LOAD ADDRESS
+  // LOAD ADDRESSES
   // =========================================================
 
-  Future<void> _loadAddress() async {
+  Future<void> _loadAddresses({bool closeForm = true}) async {
     try {
-      final data = await AuthController.loadFirebaseAddress();
+      final list = await AuthController.loadFirebaseAddresses();
 
       if (!mounted) return;
 
-      if (data != null) {
-        _nameController.text = data['name'] ?? '';
-        _phoneController.text = data['phone'] ?? '';
-        _addressController.text = data['address'] ?? '';
-      }
-
       setState(() {
-        _hasAddress = data != null;
-        _isEditing = data == null;
+        _addresses = list;
+        if (closeForm) {
+          _isEditing = list.isEmpty;
+          _editingId = null;
+          if (list.isEmpty) {
+            _titleController.clear();
+            _infoController.clear();
+            _nameController.clear();
+            _phoneController.clear();
+            _addressController.clear();
+            _setAsPrimary = true;
+          }
+        }
         _isLoading = false;
         _loadError = null;
       });
@@ -73,11 +94,33 @@ class _AddressPageState extends State<AddressPage> {
   }
 
   // =========================================================
-  // EDIT ADDRESS
+  // ADD / EDIT ADDRESS
   // =========================================================
 
-  void _startEditing() {
+  void _startAdding() {
+    _titleController.clear();
+    _infoController.clear();
+    _nameController.clear();
+    _phoneController.clear();
+    _addressController.clear();
+
     setState(() {
+      _editingId = null;
+      _setAsPrimary = _addresses.isEmpty;
+      _isEditing = true;
+    });
+  }
+
+  void _startEditing(UserAddress item) {
+    _titleController.text = item.title;
+    _infoController.text = item.info;
+    _nameController.text = item.name;
+    _phoneController.text = item.phone;
+    _addressController.text = item.address;
+
+    setState(() {
+      _editingId = item.id;
+      _setAsPrimary = item.isPrimary;
       _isEditing = true;
     });
   }
@@ -87,10 +130,8 @@ class _AddressPageState extends State<AddressPage> {
 
     setState(() {
       _isEditing = false;
+      _editingId = null;
     });
-
-    // Mengembalikan field ke data terakhir yang tersimpan.
-    _loadAddress();
   }
 
   // =========================================================
@@ -104,6 +145,8 @@ class _AddressPageState extends State<AddressPage> {
 
     if (!_formKey.currentState!.validate()) return;
 
+    final isNew = _editingId == null;
+
     setState(() {
       _isSaving = true;
     });
@@ -112,9 +155,13 @@ class _AddressPageState extends State<AddressPage> {
 
     try {
       error = await AuthController.saveFirebaseAddress(
+        id: _editingId,
+        title: _titleController.text.trim(),
+        info: _infoController.text.trim(),
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         address: _addressController.text.trim(),
+        isPrimary: _setAsPrimary,
       );
     } catch (_) {
       error = 'Terjadi kesalahan saat menyimpan alamat.';
@@ -131,12 +178,110 @@ class _AddressPageState extends State<AddressPage> {
       return;
     }
 
+    await _loadAddresses(closeForm: true);
+
+    if (!mounted) return;
+
+    _showMessage(
+      isNew ? 'Alamat baru berhasil disimpan.' : 'Alamat berhasil diperbarui.',
+    );
+  }
+
+  // =========================================================
+  // SET PRIMARY / DELETE ADDRESS
+  // =========================================================
+
+  Future<void> _setPrimary(UserAddress item) async {
+    if (_busyAddressId != null) return;
+
     setState(() {
-      _hasAddress = true;
-      _isEditing = false;
+      _busyAddressId = item.id;
     });
 
-    _showMessage('Alamat berhasil disimpan.');
+    final error = await AuthController.setPrimaryFirebaseAddress(item.id);
+
+    if (!mounted) return;
+
+    setState(() {
+      _busyAddressId = null;
+    });
+
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+
+    await _loadAddresses(closeForm: true);
+
+    if (!mounted) return;
+
+    _showMessage('${item.title} dijadikan alamat utama.');
+  }
+
+  Future<void> _confirmDelete(UserAddress item) async {
+    if (_busyAddressId != null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: context.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Text(
+            'Hapus alamat',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            'Yakin ingin menghapus alamat "${item.title}"?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                'Batal',
+                style: TextStyle(color: context.ink),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.danger,
+                foregroundColor: context.onDanger,
+                elevation: 0,
+              ),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _busyAddressId = item.id;
+    });
+
+    final error = await AuthController.deleteFirebaseAddress(item.id);
+
+    if (!mounted) return;
+
+    setState(() {
+      _busyAddressId = null;
+    });
+
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+
+    await _loadAddresses(closeForm: true);
+
+    if (!mounted) return;
+
+    _showMessage('Alamat berhasil dihapus.');
   }
 
   // =========================================================
@@ -221,11 +366,10 @@ class _AddressPageState extends State<AddressPage> {
                 children: [
                   _buildPageHeader(),
                   const SizedBox(height: 26),
-
                   if (_isEditing)
                     _buildAddressForm()
                   else ...[
-                    _buildSavedAddress(),
+                    _buildSavedAddresses(),
                     const SizedBox(height: 18),
                     _buildAddressNote(),
                   ],
@@ -252,7 +396,10 @@ class _AddressPageState extends State<AddressPage> {
             vertical: 7,
           ),
           decoration: BoxDecoration(
-            color: context.pick(const Color(0xFFE8E4DA), const Color(0xFF2B312E)),
+            color: context.pick(
+              const Color(0xFFE8E4DA),
+              const Color(0xFF2B312E),
+            ),
             borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
@@ -263,7 +410,7 @@ class _AddressPageState extends State<AddressPage> {
                 size: 14,
                 color: context.forestDeep,
               ),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
               Text(
                 'PENGIRIMAN',
                 style: TextStyle(
@@ -279,10 +426,8 @@ class _AddressPageState extends State<AddressPage> {
         const SizedBox(height: 14),
         Text(
           _isEditing
-              ? (_hasAddress
-                  ? 'Edit alamat'
-                  : 'Tambah alamat')
-                  : 'Alamat Saya',
+              ? (_editingId != null ? 'Edit alamat' : 'Tambah alamat baru')
+              : 'Alamat Saya',
           style: TextStyle(
             fontSize: 27,
             fontWeight: FontWeight.w800,
@@ -293,7 +438,7 @@ class _AddressPageState extends State<AddressPage> {
         const SizedBox(height: 7),
         Text(
           _isEditing
-              ? 'Pastikan detail alamat dan kontak kamu benar.'
+              ? 'Pastikan judul, keterangan, detail alamat, dan kontak kamu benar.'
               : 'Alamat yang kamu gunakan untuk menerima pesanan SOLEA.',
           style: TextStyle(
             fontSize: 13,
@@ -306,13 +451,40 @@ class _AddressPageState extends State<AddressPage> {
   }
 
   // =========================================================
-  // EMPTY / SAVED ADDRESS CARD
+  // EMPTY / SAVED ADDRESS CARDS
   // =========================================================
 
-  Widget _buildSavedAddress() {
+  Widget _buildSavedAddresses() {
     if (!_hasAddress) {
       return _buildEmptyAddress();
     }
+
+    return Column(
+      children: [
+        for (int i = 0; i < _addresses.length; i++) ...[
+          _buildAddressCard(_addresses[i]),
+          const SizedBox(height: 16),
+        ],
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton.icon(
+            onPressed: _busyAddressId != null ? null : _startAdding,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Tambah alamat baru'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAddressCard(UserAddress item) {
+    final isBusy = _busyAddressId == item.id;
+    final subtitleText = item.info.isNotEmpty
+        ? item.info
+        : (item.isPrimary
+            ? 'Alamat utama akun kamu'
+            : 'Alamat pengiriman tersimpan');
 
     return Container(
       width: double.infinity,
@@ -333,7 +505,10 @@ class _AddressPageState extends State<AddressPage> {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: context.pick(const Color(0xFFF0EEE8), const Color(0xFF2B312E)),
+                  color: context.pick(
+                    const Color(0xFFF0EEE8),
+                    const Color(0xFF2B312E),
+                  ),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
@@ -348,16 +523,16 @@ class _AddressPageState extends State<AddressPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Alamat pengiriman',
+                      item.title,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: context.ink,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      'Alamat utama akun kamu',
+                      subtitleText,
                       style: TextStyle(
                         fontSize: 12,
                         color: context.muted,
@@ -366,36 +541,40 @@ class _AddressPageState extends State<AddressPage> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: context.pick(const Color(0xFFE5EFE9), const Color(0xFF202B26)),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'UTAMA',
-                  style: TextStyle(
-                    color: context.forestDeep,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
+              if (item.isPrimary)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.pick(
+                      const Color(0xFFE5EFE9),
+                      const Color(0xFF202B26),
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'UTAMA',
+                    style: TextStyle(
+                      color: context.forestDeep,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Divider(
               color: context.line,
               height: 1,
             ),
           ),
           Text(
-            _nameController.text,
+            item.name,
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
@@ -414,7 +593,7 @@ class _AddressPageState extends State<AddressPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _phoneController.text,
+                  item.phone,
                   style: TextStyle(
                     fontSize: 13,
                     color: context.muted,
@@ -435,7 +614,7 @@ class _AddressPageState extends State<AddressPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _addressController.text,
+                  item.address,
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.7,
@@ -446,26 +625,90 @@ class _AddressPageState extends State<AddressPage> {
             ],
           ),
           const SizedBox(height: 22),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _startEditing,
-              icon: const Icon(
-                Icons.edit_outlined,
-                size: 17,
-              ),
-              label: const Text('Edit alamat'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.forestDeep,
-                side: BorderSide(
-                  color: context.line,
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    onPressed: isBusy ? null : () => _startEditing(item),
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 17,
+                    ),
+                    label: const Text('Edit alamat'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.forestDeep,
+                      side: BorderSide(
+                        color: context.line,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+              ),
+              if (!item.isPrimary) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: isBusy ? null : () => _setPrimary(item),
+                      icon: isBusy
+                          ? SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: context.forest,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.check_circle_outline_rounded,
+                              size: 17,
+                            ),
+                      label: const Text('Jadikan utama'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.forestDeep,
+                        side: BorderSide(
+                          color: context.line,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 46,
+                width: 46,
+                child: OutlinedButton(
+                  onPressed: isBusy ? null : () => _confirmDelete(item),
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: context.danger,
+                    side: BorderSide(
+                      color: context.line,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Tooltip(
+                    message: 'Hapus alamat',
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 19,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -492,7 +735,10 @@ class _AddressPageState extends State<AddressPage> {
             width: 76,
             height: 76,
             decoration: BoxDecoration(
-              color: context.pick(const Color(0xFFF0EEE8), const Color(0xFF2B312E)),
+              color: context.pick(
+                const Color(0xFFF0EEE8),
+                const Color(0xFF2B312E),
+              ),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -526,7 +772,7 @@ class _AddressPageState extends State<AddressPage> {
             width: double.infinity,
             height: 50,
             child: ElevatedButton.icon(
-              onPressed: _startEditing,
+              onPressed: _startAdding,
               icon: const Icon(Icons.add_rounded),
               label: const Text('Tambah alamat'),
             ),
@@ -541,6 +787,12 @@ class _AddressPageState extends State<AddressPage> {
   // =========================================================
 
   Widget _buildAddressForm() {
+    final showPrimarySwitch = _hasAddress &&
+        (_editingId == null ||
+            !_addresses.any(
+              (item) => item.id == _editingId && item.isPrimary,
+            ));
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -559,11 +811,106 @@ class _AddressPageState extends State<AddressPage> {
             Row(
               children: [
                 Icon(
+                  Icons.bookmark_border_rounded,
+                  size: 21,
+                  color: context.forest,
+                ),
+                const SizedBox(width: 9),
+                Text(
+                  'Judul & keterangan alamat',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: context.ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+
+            const FieldLabel('Judul alamat'),
+            TextFormField(
+              controller: _titleController,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                hintText: 'Contoh: Rumah, Kantor, Kos',
+                prefixIcon: Icon(
+                  Icons.label_outline_rounded,
+                ),
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Judul alamat wajib diisi.';
+                }
+
+                if (value.trim().length < 2) {
+                  return 'Judul alamat minimal 2 karakter.';
+                }
+
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final label in _titleSuggestions)
+                  ActionChip(
+                    label: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: context.forestDeep,
+                      ),
+                    ),
+                    backgroundColor: context.pick(
+                      const Color(0xFFF0EEE8),
+                      const Color(0xFF2B312E),
+                    ),
+                    side: BorderSide(color: context.line),
+                    onPressed: () {
+                      setState(() {
+                        _titleController.text = label;
+                      });
+                    },
+                  ),
+              ],
+            ),
+
+            const SizedBox(height: 19),
+
+            const FieldLabel('Keterangan / informasi alamat'),
+            TextFormField(
+              controller: _infoController,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                hintText: 'Contoh: Alamat utama, dekat gerbang hijau, titip satpam',
+                prefixIcon: Icon(
+                  Icons.notes_rounded,
+                ),
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Divider(
+                color: context.line,
+                height: 1,
+              ),
+            ),
+
+            Row(
+              children: [
+                Icon(
                   Icons.contact_page_outlined,
                   size: 21,
                   color: context.forest,
                 ),
-                SizedBox(width: 9),
+                const SizedBox(width: 9),
                 Text(
                   'Informasi penerima',
                   style: TextStyle(
@@ -615,8 +962,7 @@ class _AddressPageState extends State<AddressPage> {
               ),
               validator: (value) {
                 final phone = value?.trim() ?? '';
-                final digits =
-                    phone.replaceAll(RegExp(r'\D'), '');
+                final digits = phone.replaceAll(RegExp(r'\D'), '');
 
                 if (phone.isEmpty) {
                   return 'Nomor HP wajib diisi.';
@@ -631,7 +977,7 @@ class _AddressPageState extends State<AddressPage> {
             ),
 
             Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: const EdgeInsets.symmetric(vertical: 24),
               child: Divider(
                 color: context.line,
                 height: 1,
@@ -645,7 +991,7 @@ class _AddressPageState extends State<AddressPage> {
                   size: 21,
                   color: context.forest,
                 ),
-                SizedBox(width: 9),
+                const SizedBox(width: 9),
                 Text(
                   'Detail alamat',
                   style: TextStyle(
@@ -691,6 +1037,46 @@ class _AddressPageState extends State<AddressPage> {
               },
             ),
 
+            if (showPrimarySwitch) ...[
+              const SizedBox(height: 18),
+              Container(
+                decoration: BoxDecoration(
+                  color: context.pick(
+                    const Color(0xFFF5F3EE),
+                    const Color(0xFF242A27),
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.line),
+                ),
+                child: SwitchListTile(
+                  value: _setAsPrimary,
+                  onChanged: _isSaving
+                      ? null
+                      : (value) {
+                          setState(() {
+                            _setAsPrimary = value;
+                          });
+                        },
+                  activeColor: context.forest,
+                  title: Text(
+                    'Jadikan alamat utama',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: context.ink,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Digunakan otomatis saat checkout pesanan.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+
             const SizedBox(height: 24),
 
             SizedBox(
@@ -707,7 +1093,11 @@ class _AddressPageState extends State<AddressPage> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Simpan alamat'),
+                    : Text(
+                        _editingId == null
+                            ? 'Simpan alamat baru'
+                            : 'Simpan alamat',
+                      ),
               ),
             ),
 
@@ -717,9 +1107,7 @@ class _AddressPageState extends State<AddressPage> {
                 width: double.infinity,
                 height: 48,
                 child: TextButton(
-                  onPressed: _isSaving
-                      ? null
-                      : _cancelEditing,
+                  onPressed: _isSaving ? null : _cancelEditing,
                   child: const Text('Batal'),
                 ),
               ),
@@ -749,7 +1137,7 @@ class _AddressPageState extends State<AddressPage> {
             color: context.forestDeep,
             size: 19,
           ),
-          SizedBox(width: 11),
+          const SizedBox(width: 11),
           Expanded(
             child: Text(
               'Pastikan alamat dan nomor HP sudah benar agar kurir dapat menghubungi kamu saat pengiriman.',
@@ -784,7 +1172,10 @@ class _AddressPageState extends State<AddressPage> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: context.pick(const Color(0xFFEDEAE2), const Color(0xFF2B312E)),
+                  color: context.pick(
+                    const Color(0xFFEDEAE2),
+                    const Color(0xFF2B312E),
+                  ),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -824,7 +1215,7 @@ class _AddressPageState extends State<AddressPage> {
                       _loadError = null;
                     });
 
-                    _loadAddress();
+                    _loadAddresses();
                   },
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Coba lagi'),
