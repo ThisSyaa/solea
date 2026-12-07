@@ -10,8 +10,10 @@ import '../../core/app_helpers.dart';
 import '../../core/app_routes.dart';
 import 'chat_theme.dart';
 import 'widgets/chat_header.dart';
+import 'widgets/community_info_view.dart';
 import 'widgets/conversation_list.dart';
 import 'widgets/moderation_sheet.dart';
+import 'widgets/new_dm_sheet.dart';
 import 'widgets/quick_prompt_bar.dart';
 
 export 'chat_theme.dart' show senderNameColor;
@@ -41,6 +43,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final ChatController _controller =
       ChatController.instance;
+  bool _showCommunityInfoPanel = false;
 
   @override
   void initState() {
@@ -77,6 +80,14 @@ class _ChatPageState extends State<ChatPage> {
     required bool isWide,
   }) {
     _controller.selectConversation(conversationId);
+    final isCommunity =
+        ChatController.communityForRoomId(conversationId) !=
+            null;
+    if (!isCommunity && _showCommunityInfoPanel) {
+      setState(() {
+        _showCommunityInfoPanel = false;
+      });
+    }
     if (!isWide) {
       Navigator.of(context).pushNamed(
         AppRoutes.chatConversation(conversationId),
@@ -84,10 +95,66 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  void _openCommunityInfo({
+    required ShoeCommunityInfo community,
+    required bool canShowSidePanel,
+    required bool isWide,
+  }) {
+    _controller.subscribeCommunityInfo(community.id);
+    if (canShowSidePanel) {
+      setState(() {
+        _showCommunityInfoPanel = !_showCommunityInfoPanel;
+      });
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (pageContext) => CommunityInfoView(
+          controller: _controller,
+          community: community,
+          asFullPage: true,
+          onClose: () => Navigator.of(pageContext).pop(),
+          onOpenGroupChat: () {
+            Navigator.of(pageContext).pop();
+            _handleSelectConversation(
+              community.id,
+              isWide: isWide,
+            );
+          },
+          onOpenAnnouncementRoom: () {
+            Navigator.of(pageContext).pop();
+            _handleSelectConversation(
+              community.announcementRoomId,
+              isWide: isWide,
+            );
+          },
+          onOpenDirectChat: (roomId) {
+            Navigator.of(pageContext).pop();
+            _handleSelectConversation(
+              roomId,
+              isWide: isWide,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _openPrivacySettings() {
     showCommunityPrivacyAndBlockedSheet(
       context: context,
       controller: _controller,
+    );
+  }
+
+  void _openNewDirectChat({required bool isWide}) {
+    showNewDirectChatSheet(
+      context: context,
+      controller: _controller,
+      onChatStarted: (roomId) {
+        _handleSelectConversation(roomId, isWide: isWide);
+      },
     );
   }
 
@@ -111,12 +178,26 @@ class _ChatPageState extends State<ChatPage> {
 
             // 1. Layar lebar (>= 840 dp): Master-Detail tanpa tab
             if (isWide) {
+              final activeCommunity =
+                  ChatController.communityForRoomId(
+                _controller.activeConversationId,
+              );
+              final canShowSidePanel =
+                  constraints.maxWidth >= 1120;
+              final showSideInfo = canShowSidePanel &&
+                  _showCommunityInfoPanel &&
+                  activeCommunity != null;
+
               return Scaffold(
                 backgroundColor:
                     theme.scaffoldBackgroundColor,
                 appBar: ChatListAppBar(
                   onOpenPrivacySettings:
                       _openPrivacySettings,
+                  onStartNewDirectChat: () =>
+                      _openNewDirectChat(isWide: true),
+                  pendingFriendRequestsCount: _controller
+                      .incomingFriendRequests.length,
                 ),
                 body: SafeArea(
                   child: Row(
@@ -145,6 +226,10 @@ class _ChatPageState extends State<ChatPage> {
                               id,
                               isWide: true,
                             ),
+                            onStartNewDirectChat: () =>
+                                _openNewDirectChat(
+                              isWide: true,
+                            ),
                           ),
                         ),
                       ),
@@ -155,8 +240,50 @@ class _ChatPageState extends State<ChatPage> {
                               .activeConversationId,
                           showBackButton: false,
                           isWideLayout: true,
+                          onOpenCommunityInfo:
+                              activeCommunity != null
+                                  ? () => _openCommunityInfo(
+                                        community:
+                                            activeCommunity,
+                                        canShowSidePanel:
+                                            canShowSidePanel,
+                                        isWide: true,
+                                      )
+                                  : null,
+                          onSwitchRoom: (roomId) =>
+                              _handleSelectConversation(
+                            roomId,
+                            isWide: true,
+                          ),
                         ),
                       ),
+                      if (showSideInfo)
+                        SizedBox(
+                          width: 340,
+                          child: CommunityInfoView(
+                            controller: _controller,
+                            community: activeCommunity,
+                            onClose: () => setState(() {
+                              _showCommunityInfoPanel = false;
+                            }),
+                            onOpenGroupChat: () =>
+                                _handleSelectConversation(
+                              activeCommunity.id,
+                              isWide: true,
+                            ),
+                            onOpenAnnouncementRoom: () =>
+                                _handleSelectConversation(
+                              activeCommunity
+                                  .announcementRoomId,
+                              isWide: true,
+                            ),
+                            onOpenDirectChat: (roomId) =>
+                                _handleSelectConversation(
+                              roomId,
+                              isWide: true,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -165,6 +292,10 @@ class _ChatPageState extends State<ChatPage> {
 
             // 2. Layar sempit (< 840 dp) pada rute /chat/:id -> ChatRoomPage
             if (hasExplicitRoomRoute) {
+              final activeCommunity =
+                  ChatController.communityForRoomId(
+                _controller.activeConversationId,
+              );
               return Scaffold(
                 backgroundColor:
                     theme.scaffoldBackgroundColor,
@@ -175,6 +306,20 @@ class _ChatPageState extends State<ChatPage> {
                         _controller.activeConversationId,
                     showBackButton: true,
                     isWideLayout: false,
+                    onOpenCommunityInfo: activeCommunity != null
+                        ? () => _openCommunityInfo(
+                              community: activeCommunity,
+                              canShowSidePanel: false,
+                              isWide: false,
+                            )
+                        : null,
+                    onSwitchRoom: (roomId) {
+                      _controller.selectConversation(roomId);
+                      Navigator.of(context)
+                          .pushReplacementNamed(
+                        AppRoutes.chatConversation(roomId),
+                      );
+                    },
                   ),
                 ),
               );
@@ -185,6 +330,10 @@ class _ChatPageState extends State<ChatPage> {
               backgroundColor: colorScheme.surface,
               appBar: ChatListAppBar(
                 onOpenPrivacySettings: _openPrivacySettings,
+                onStartNewDirectChat: () =>
+                    _openNewDirectChat(isWide: false),
+                pendingFriendRequestsCount: _controller
+                    .incomingFriendRequests.length,
               ),
               body: SafeArea(
                 child: ConversationList(
@@ -195,6 +344,8 @@ class _ChatPageState extends State<ChatPage> {
                     id,
                     isWide: false,
                   ),
+                  onStartNewDirectChat: () =>
+                      _openNewDirectChat(isWide: false),
                 ),
               ),
             );
@@ -211,6 +362,8 @@ class ChatRoomView extends StatelessWidget {
   final String conversationId;
   final bool showBackButton;
   final bool isWideLayout;
+  final VoidCallback? onOpenCommunityInfo;
+  final ValueChanged<String>? onSwitchRoom;
 
   const ChatRoomView({
     super.key,
@@ -218,6 +371,8 @@ class ChatRoomView extends StatelessWidget {
     required this.conversationId,
     required this.showBackButton,
     required this.isWideLayout,
+    this.onOpenCommunityInfo,
+    this.onSwitchRoom,
   });
 
   List<types.Message> get _messages {
@@ -249,6 +404,7 @@ class ChatRoomView extends StatelessWidget {
             ? [ChatController.adminUser]
             : const [];
       case ChatKind.group:
+      case ChatKind.announcement:
       case ChatKind.direct:
         if (!controller.isPeerTyping) return const [];
         final contact = controller.activePeerContact;
@@ -273,6 +429,7 @@ class ChatRoomView extends StatelessWidget {
         controller.sendAdminChannelMessage(text);
         break;
       case ChatKind.group:
+      case ChatKind.announcement:
       case ChatKind.direct:
         controller.sendUserChannelMessage(text);
         break;
@@ -303,12 +460,47 @@ class ChatRoomView extends StatelessWidget {
     final contact = controller.activePeerContact;
     final parts = contact.name.split(' ');
     return types.User(
-      id: contact.id,
+      id: contact.peerUid ?? contact.id,
       firstName: parts.first,
       lastName:
           parts.length > 1 ? parts.sublist(1).join(' ') : '',
-      imageUrl: contact.avatarUrl,
+      imageUrl: contact.avatarUrl.isEmpty
+          ? null
+          : contact.avatarUrl,
     );
+  }
+
+  Future<void> _startDmWithAuthor(
+    BuildContext context,
+    types.User author,
+  ) async {
+    final fullName = [
+      author.firstName ?? '',
+      author.lastName ?? '',
+    ].where((s) => s.trim().isNotEmpty).join(' ').trim();
+
+    final roomId = await controller.startDirectChatWith(
+      targetUid: author.id,
+      targetName:
+          fullName.isEmpty ? 'Pengguna SOLEA' : fullName,
+      targetAvatarUrl: author.imageUrl,
+    );
+
+    if (roomId == null) {
+      final notice = controller.lastDirectChatNotice;
+      if (notice != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(notice)),
+        );
+      }
+      return;
+    }
+
+    if (!isWideLayout && context.mounted) {
+      Navigator.of(context).pushReplacementNamed(
+        AppRoutes.chatConversation(roomId),
+      );
+    }
   }
 
   bool _canModerateAuthor(
@@ -322,6 +514,49 @@ class ChatRoomView extends StatelessWidget {
       return false;
     }
     return true;
+  }
+
+  Future<void> _sendFriendRequestToAuthor(
+    BuildContext context,
+    types.User author,
+  ) async {
+    final fullName = [
+      author.firstName ?? '',
+      author.lastName ?? '',
+    ].where((s) => s.trim().isNotEmpty).join(' ').trim();
+    final community =
+        ChatController.communityForRoomId(conversationId);
+    final msg = await controller.sendFriendRequest(
+      targetUid: author.id,
+      targetName:
+          fullName.isEmpty ? 'Pengguna SOLEA' : fullName,
+      communityName: community?.name,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    }
+  }
+
+  Future<void> _acceptFriendRequestFromAuthor(
+    BuildContext context,
+    types.User author,
+  ) async {
+    final fullName = [
+      author.firstName ?? '',
+      author.lastName ?? '',
+    ].where((s) => s.trim().isNotEmpty).join(' ').trim();
+    await controller.acceptFriendRequest(author.id);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Sekarang kamu berteman dengan ${fullName.isEmpty ? 'Pengguna SOLEA' : fullName}.',
+          ),
+        ),
+      );
+    }
   }
 
   void _onMessageLongPress(
@@ -344,6 +579,24 @@ class ChatRoomView extends StatelessWidget {
       author: message.author,
       messageId: message.id,
       messageText: msgText,
+      friendStatus: config.kind == ChatKind.group
+          ? controller.friendStatus(message.author.id)
+          : null,
+      onStartDirectChat: config.kind == ChatKind.group
+          ? () => _startDmWithAuthor(context, message.author)
+          : null,
+      onSendFriendRequest: config.kind == ChatKind.group
+          ? () => _sendFriendRequestToAuthor(
+                context,
+                message.author,
+              )
+          : null,
+      onAcceptFriendRequest: config.kind == ChatKind.group
+          ? () => _acceptFriendRequestFromAuthor(
+                context,
+                message.author,
+              )
+          : null,
     );
   }
 
@@ -357,6 +610,19 @@ class ChatRoomView extends StatelessWidget {
       context: context,
       controller: controller,
       author: author,
+      friendStatus: config.kind == ChatKind.group
+          ? controller.friendStatus(author.id)
+          : null,
+      onStartDirectChat: config.kind == ChatKind.group
+          ? () => _startDmWithAuthor(context, author)
+          : null,
+      onSendFriendRequest: config.kind == ChatKind.group
+          ? () => _sendFriendRequestToAuthor(context, author)
+          : null,
+      onAcceptFriendRequest: config.kind == ChatKind.group
+          ? () =>
+              _acceptFriendRequestFromAuthor(context, author)
+          : null,
     );
   }
 
@@ -688,13 +954,27 @@ class ChatRoomView extends StatelessWidget {
     final config =
         ChatKindConfig.forConversationId(conversation.id);
     final messages = _messages;
+    final directPeerUid =
+        controller.peerUidForConversation(conversation.id) ??
+            conversation.id;
     final isBlockedDirect =
         config.kind == ChatKind.direct &&
-            controller.isUserBlocked(conversation.id);
+            controller.isUserBlocked(directPeerUid);
+    final isNotFriendDirect =
+        config.kind == ChatKind.direct &&
+            !isBlockedDirect &&
+            !controller.isFriend(directPeerUid);
+    final isAdminOnlyAnnouncement =
+        config.kind == ChatKind.announcement &&
+            !controller.isCurrentUserAdmin;
+    final currentCommunity =
+        ChatController.communityForRoomId(conversation.id);
 
     final emptyPlaceholder = isBlockedDirect
         ? 'Pesan dari pengguna ini disembunyikan.'
-        : 'Belum ada pesan. Sapa dulu yuk!';
+        : (config.kind == ChatKind.announcement
+            ? 'Belum ada pengumuman dari Admin komunitas ini.'
+            : 'Belum ada pesan. Sapa dulu yuk!');
 
     return Column(
       children: [
@@ -704,6 +984,18 @@ class ChatRoomView extends StatelessWidget {
           config: config,
           controller: controller,
           showBackButton: showBackButton,
+          onOpenCommunityInfo: onOpenCommunityInfo,
+          onToggleAnnouncementRoom:
+              currentCommunity != null && onSwitchRoom != null
+                  ? () {
+                      final target =
+                          config.kind == ChatKind.announcement
+                              ? currentCommunity.id
+                              : currentCommunity
+                                  .announcementRoomId;
+                      onSwitchRoom!(target);
+                    }
+                  : null,
           onOpenPeerProfile: () {
             if (config.kind == ChatKind.direct) {
               showUserProfileModerationSheet(
@@ -729,7 +1021,7 @@ class ChatRoomView extends StatelessWidget {
             final messenger = ScaffoldMessenger.of(context);
             if (isBlockedDirect) {
               await controller
-                  .unblockUser(conversation.id);
+                  .unblockUser(directPeerUid);
               messenger.showSnackBar(
                 SnackBar(
                   content: Text(
@@ -739,7 +1031,7 @@ class ChatRoomView extends StatelessWidget {
               );
             } else {
               await controller.blockUser(
-                targetUserId: conversation.id,
+                targetUserId: directPeerUid,
                 targetUserName: conversation.title,
                 reason: 'Diblokir dari ruang DM SOLEA',
               );
@@ -760,11 +1052,49 @@ class ChatRoomView extends StatelessWidget {
           },
         ),
 
+        // Banner deskripsi khusus ruang Pengumuman (seperti WhatsApp)
+        if (config.kind == ChatKind.announcement &&
+            currentCommunity != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(
+                bottom: BorderSide(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.campaign_rounded,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Pengumuman ${currentCommunity.name} · Dapatkan informasi terbaru dari Admin komunitas ini.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
         // 2. AREA PESAN DATAR (TANPA CLIPRRECT & PADDING LUAR 12 DP)
         Expanded(
           child: Chat(
             key: ValueKey<String>(
-              '${conversation.id}_$isBlockedDirect',
+              '${conversation.id}_${isBlockedDirect}_${isNotFriendDirect}_$isAdminOnlyAnnouncement',
             ),
             messages: messages,
             onSendPressed: (partial) =>
@@ -818,9 +1148,63 @@ class ChatRoomView extends StatelessWidget {
                 ? BlockedUserBottomNotice(
                     userName: conversation.title,
                     onUnblock: () => controller
-                        .unblockUser(conversation.id),
+                        .unblockUser(directPeerUid),
                   )
-                : null,
+                : (isNotFriendDirect
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          border: Border(
+                            top: BorderSide(
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          'Kamu belum berteman dengan ${conversation.title}. Tambahkan pertemanan di komunitas untuk mengirim pesan pribadi.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: theme
+                                .colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : (isAdminOnlyAnnouncement
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          border: Border(
+                            top: BorderSide(
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          'Hanya admin komunitas yang bisa mengirim pesan',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: theme
+                                .colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    : null)),
             listBottomWidget: _buildListBottomWidget(
               context,
               config,

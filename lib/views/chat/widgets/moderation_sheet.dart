@@ -101,6 +101,10 @@ void showUserProfileModerationSheet({
   required types.User author,
   String? messageId,
   String? messageText,
+  VoidCallback? onStartDirectChat,
+  VoidCallback? onSendFriendRequest,
+  VoidCallback? onAcceptFriendRequest,
+  FriendRelationStatus? friendStatus,
 }) {
   final theme = Theme.of(context);
   final colorScheme = theme.colorScheme;
@@ -229,6 +233,130 @@ void showUserProfileModerationSheet({
                 ),
               ],
               const SizedBox(height: 12),
+              if (!isBlocked &&
+                  friendStatus != null) ...[
+                if (friendStatus ==
+                        FriendRelationStatus.friends &&
+                    onStartDirectChat != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minVerticalPadding: 12,
+                    leading: Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text(
+                      'Kirim pesan pribadi (DM)',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Mulai percakapan 1-on-1 dengan $displayName',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(
+                        fontSize: ChatLayoutTokens.fontCaption,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onStartDirectChat();
+                    },
+                  )
+                else if (friendStatus ==
+                        FriendRelationStatus.incomingPending &&
+                    onAcceptFriendRequest != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minVerticalPadding: 12,
+                    leading: Icon(
+                      Icons.check_circle_outline_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text(
+                      'Terima permintaan pertemanan',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Setelah berteman, kamu bisa mulai DM dengan $displayName',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(
+                        fontSize: ChatLayoutTokens.fontCaption,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onAcceptFriendRequest();
+                    },
+                  )
+                else if (friendStatus ==
+                    FriendRelationStatus.outgoingPending)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minVerticalPadding: 12,
+                    leading: Icon(
+                      Icons.hourglass_top_rounded,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    title: Text(
+                      'Permintaan pertemanan terkirim',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Menunggu $displayName menerima untuk membuka DM pribadi',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(
+                        fontSize: ChatLayoutTokens.fontCaption,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else if (onSendFriendRequest != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    minVerticalPadding: 12,
+                    leading: Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text(
+                      'Tambah pertemanan',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Tambahkan sebagai teman dulu agar bisa kirim pesan pribadi (DM)',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(
+                        fontSize: ChatLayoutTokens.fontCaption,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      onSendFriendRequest();
+                    },
+                  ),
+                Divider(
+                  height: 1,
+                  color: colorScheme.outline,
+                ),
+              ],
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 minVerticalPadding: 12,
@@ -349,6 +477,7 @@ void showReportReasonDialog({
   required String targetUserName,
   String? messageId,
   String? messageText,
+  String? communityIdOverride,
 }) {
   const reasons = [
     'Spam atau promosi tidak relevan',
@@ -435,6 +564,8 @@ void showReportReasonDialog({
                           messageId: messageId,
                           messageText: messageText,
                           reason: chosen,
+                          communityIdOverride:
+                              communityIdOverride,
                         );
                         messenger.showSnackBar(
                           SnackBar(
@@ -623,18 +754,8 @@ void showCommunityPrivacyAndBlockedSheet({
                           color: colorScheme.error,
                         ),
                         title: Text(
-                          ChatController.peerContacts
-                              .firstWhere(
-                                (c) => c.id == blockedId,
-                                orElse: () =>
-                                    PeerUserContact(
-                                  id: blockedId,
-                                  name: blockedId,
-                                  subtitle: '',
-                                  avatarUrl: '',
-                                ),
-                              )
-                              .name,
+                          controller
+                              .displayNameForUserId(blockedId),
                           style: theme.textTheme.bodyMedium
                               ?.copyWith(
                             fontWeight: FontWeight.w700,

@@ -14,6 +14,7 @@ class ConversationTile extends StatelessWidget {
   final bool selected;
   final bool isPinnedOfficial;
   final bool isBlocked;
+  final bool isMuted;
   final VoidCallback onTap;
 
   const ConversationTile({
@@ -25,6 +26,7 @@ class ConversationTile extends StatelessWidget {
     required this.selected,
     required this.isPinnedOfficial,
     this.isBlocked = false,
+    this.isMuted = false,
     required this.onTap,
   });
 
@@ -174,6 +176,15 @@ class ConversationTile extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (isMuted) ...[
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.notifications_off_outlined,
+                                size: 15,
+                                color: colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ],
                             if (unreadCount > 0) ...[
                               const SizedBox(width: 8),
                               UnreadCountBadge(
