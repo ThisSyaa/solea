@@ -344,7 +344,7 @@ class ChatController extends ChangeNotifier {
   SoleaChatChannel? _activeChannel;
 
   bool _isBotTyping = false;
-  bool _isAdminTyping = false;
+  final bool _isAdminTyping = false;
   final bool _isPeerTyping = false;
   bool? _isAdminOnline;
   bool? _showBotEscalateToAdmin;
@@ -2815,77 +2815,6 @@ $catalog
         // Abaikan jika gagal simpan ke Firestore
       }
     }
-
-    // Jika dikirim oleh User (bukan sedang mode Admin), berikan balasan responsif Admin
-    if (!actAsAdmin) {
-      _isAdminTyping = true;
-      notifyListeners();
-
-      Future<void>.delayed(
-        const Duration(milliseconds: 900),
-        () async {
-          final replyText = _buildAdminSupportReply(text);
-          final replyNow =
-              DateTime.now().millisecondsSinceEpoch;
-          final adminReply = types.TextMessage(
-            id: _newId(),
-            author: adminUser,
-            createdAt: replyNow,
-            text: replyText,
-          );
-
-          _adminMessages.insert(0, adminReply);
-          if (activeChannel != SoleaChatChannel.admin) {
-            _unreadAdminCount =
-                (_unreadAdminCount ?? 0) + 1;
-          }
-          _isAdminTyping = false;
-          notifyListeners();
-
-          // Hanya simpan pesan ber-identitas Admin ke Firestore jika user benar-benar Admin
-          // sesuai Firestore Security Rules (mencegah spoofing authorId 'solea_admin').
-          if (fbUser != null && isCurrentUserAdmin) {
-            try {
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(fbUser.uid)
-                  .collection('adminChatMessages')
-                  .add({
-                'authorId': adminUser.id,
-                'authorFirstName': adminUser.firstName ?? '',
-                'authorLastName': adminUser.lastName ?? '',
-                'authorAvatar': adminUser.imageUrl,
-                'isAdminSender': true,
-                'text': replyText,
-                'type': 'text',
-                'createdAtMs': replyNow,
-                'createdAt': FieldValue.serverTimestamp(),
-              });
-            } catch (_) {}
-          }
-        },
-      );
-    }
-  }
-
-  String _buildAdminSupportReply(String userText) {
-    final lower = userText.toLowerCase();
-    if (lower.contains('stok') ||
-        lower.contains('ready') ||
-        lower.contains('ukuran')) {
-      return 'Halo Kak! Untuk seluruh produk yang tampil di katalog SOLEA saat ini stoknya **Ready Stock** ukuran 39 s/d 43. Silakan langsung dimasukkan ke keranjang ya, atau sebutkan seri sepatu yang Kakak cari agar Admin cekkan di gudang!';
-    }
-    if (lower.contains('bayar') ||
-        lower.contains('transfer') ||
-        lower.contains('kendala')) {
-      return 'Baik Kak, untuk kendala pembayaran mohon infokan metode pembayaran yang dipilih. Pesanan Kakak akan langsung terverifikasi otomatis begitu checkout selesai.';
-    }
-    if (lower.contains('retur') ||
-        lower.contains('tukar') ||
-        lower.contains('komplain')) {
-      return 'Tenang Kak, SOLEA memberikan garansi tukar ukuran & pengembalian 7 hari selama tag dan box sepatu masih utuh. Admin siap bantu prosesnya!';
-    }
-    return 'Terima kasih Kak atas pesannya! Admin SOLEA sudah menerima pesan Kakak: "$userText". Ada lagi detail pesanan atau nomor sepatu yang bisa Admin bantu cek?';
   }
 
   // 3. LOGIKA CHAT USER (KOMUNITAS & DM PRIBADI 1-ON-1)
