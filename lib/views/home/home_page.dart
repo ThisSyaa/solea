@@ -14,6 +14,7 @@ import '../../models/product.dart';
 import 'all_products_page.dart';
 import 'home_nav_bar.dart';
 import 'search_results_page.dart';
+import 'voucher_announcement_board.dart';
 
 // BANNER DATA
 
@@ -347,6 +348,15 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             // HERO BANNER
                             _HeroCarousel(onAction: _scrollToProducts),
+
+                            // PAPAN PENGUMUMAN / KOTAK VOUCHER DISKON
+                            VoucherAnnouncementBoard(
+                              onCodeCopied: (code) {
+                                _showSnackBar(
+                                  'Kode $code disalin. Gunakan saat checkout!',
+                                );
+                              },
+                            ),
 
                             const SizedBox(height: 24),
 
