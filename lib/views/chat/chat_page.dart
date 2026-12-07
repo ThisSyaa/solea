@@ -1,12 +1,14 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart'
     as types;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../controllers/chat_controller.dart';
-import '../../controllers/product_controller.dart';
-import '../../core/app_helpers.dart';
 import '../../core/app_routes.dart';
 import 'chat_theme.dart';
 import 'widgets/chat_header.dart';
@@ -14,6 +16,7 @@ import 'widgets/community_info_view.dart';
 import 'widgets/conversation_list.dart';
 import 'widgets/moderation_sheet.dart';
 import 'widgets/new_dm_sheet.dart';
+import 'widgets/photo_caption_page.dart';
 import 'widgets/quick_prompt_bar.dart';
 
 export 'chat_theme.dart' show senderNameColor;
@@ -559,19 +562,61 @@ class ChatRoomView extends StatelessWidget {
     }
   }
 
+  String _messagePreviewForAction(types.Message message) {
+    if (message is types.TextMessage) return message.text;
+    if (message is types.ImageMessage) {
+      final caption =
+          message.metadata?['caption']?.toString().trim() ?? '';
+      return caption.isNotEmpty
+          ? '📷 Foto: $caption'
+          : '📷 Foto';
+    }
+    return '';
+  }
+
+  Future<void> _confirmAndDeleteMessage(
+    BuildContext context,
+    types.Message message,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await controller.deleteMessageForEveryone(
+      conversationId: conversationId,
+      message: message,
+    );
+    if (!context.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          error ?? 'Pesan dihapus untuk semua orang.',
+        ),
+      ),
+    );
+  }
+
   void _onMessageLongPress(
     BuildContext context,
     ChatKindConfig config,
     types.Message message,
   ) {
+    final isOwnMessage =
+        message.author.id == _activeSenderUser.id;
+    if (isOwnMessage &&
+        controller.canDeleteMessage(conversationId, message)) {
+      showDeleteMessageSheet(
+        context: context,
+        previewText: _messagePreviewForAction(message),
+        onConfirmDelete: () =>
+            _confirmAndDeleteMessage(context, message),
+      );
+      return;
+    }
+
     if (!_canModerateAuthor(config, message.author)) {
       return;
     }
-    final msgText = message is types.TextMessage
-        ? message.text
-        : (message is types.ImageMessage
-            ? message.name
-            : '');
+
+    final isImage = message is types.ImageMessage;
+    final msgText = _messagePreviewForAction(message);
 
     showUserProfileModerationSheet(
       context: context,
@@ -579,6 +624,19 @@ class ChatRoomView extends StatelessWidget {
       author: message.author,
       messageId: message.id,
       messageText: msgText,
+      isImageMessage: isImage,
+      onDeleteMessage:
+          controller.canDeleteMessage(conversationId, message)
+              ? () => showDeleteMessageSheet(
+                    context: context,
+                    previewText: msgText,
+                    onConfirmDelete: () =>
+                        _confirmAndDeleteMessage(
+                      context,
+                      message,
+                    ),
+                  )
+              : null,
       friendStatus: config.kind == ChatKind.group
           ? controller.friendStatus(message.author.id)
           : null,
@@ -626,18 +684,90 @@ class ChatRoomView extends StatelessWidget {
     );
   }
 
-  void _openShareProductModal(
-    BuildContext context,
-    ChatKind kind,
-  ) {
-    final products = ProductController.products;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+  Future<void> _pickAndSendPhoto({
+    required BuildContext context,
+    required ImageSource source,
+    required ChatKind kind,
+    required String recipientTitle,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final targetChannel = kind == ChatKind.bot
         ? SoleaChatChannel.bot
         : kind == ChatKind.admin
             ? SoleaChatChannel.admin
             : SoleaChatChannel.user;
+
+    XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 72,
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            source == ImageSource.camera
+                ? 'Kamera tidak tersedia atau izin kamera ditolak.'
+                : 'Gagal membuka galeri foto.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (picked == null) return;
+
+    final bytes = await picked.readAsBytes();
+    if (!context.mounted) return;
+
+    if (bytes.length > ChatController.maxChatPhotoBytes) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ukuran foto terlalu besar (maksimal 500 KB). Pilih foto lain.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final caption = await navigator.push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => PhotoCaptionPage(
+          imageBytes: bytes,
+          fileName: picked!.name,
+          recipientTitle: recipientTitle,
+        ),
+      ),
+    );
+
+    if (caption == null) return; // dibatalkan dari halaman caption
+
+    final error = await controller.sendPhotoToChannel(
+      channel: targetChannel,
+      bytes: bytes,
+      fileName: picked.name,
+      caption: caption,
+    );
+
+    if (error != null && context.mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+    }
+  }
+
+  void _openPhotoSourcePicker(
+    BuildContext context,
+    ChatKind kind,
+    String recipientTitle,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     showModalBottomSheet<void>(
       context: context,
@@ -663,13 +793,13 @@ class ChatRoomView extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
-                      Icons.shopping_bag_outlined,
+                      Icons.add_photo_alternate_outlined,
                       color: colorScheme.primary,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Kirim Produk ke Ruang Chat',
+                        'Kirim Foto',
                         style: theme.textTheme.titleMedium
                             ?.copyWith(
                           fontWeight: FontWeight.w800,
@@ -677,114 +807,263 @@ class ChatRoomView extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Semantics(
-                      button: true,
-                      label: 'Tutup daftar produk',
-                      child: IconButton(
-                        tooltip: 'Tutup daftar produk',
-                        constraints: const BoxConstraints(
-                          minWidth:
-                              ChatLayoutTokens.minTapTarget,
-                          minHeight:
-                              ChatLayoutTokens.minTapTarget,
-                        ),
-                        onPressed: () =>
-                            Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close),
-                      ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      onPressed: () =>
+                          Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  'Pilih sepatu dari katalog SOLEA untuk ditanyakan atau dibagikan:',
+                  'Pilih sumber foto, lalu tambahkan caption sebelum mengirim.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: ChatLayoutTokens.fontLabel,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 12),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: products.length,
-                    itemBuilder: (context, index) {
-                      final product = products[index];
-                      return ListTile(
-                        contentPadding:
-                            const EdgeInsets.symmetric(
-                          vertical: 4,
-                        ),
-                        leading: ClipRRect(
-                          borderRadius:
-                              BorderRadius.circular(10),
-                          child: Image.network(
-                            product.imageUrl,
-                            width: 50,
-                            height: 50,
-                            fit: BoxFit.cover,
-                            errorBuilder:
-                                (_, _, _) => Container(
-                              width: 50,
-                              height: 50,
-                              color: theme
-                                  .scaffoldBackgroundColor,
-                              child: Icon(
-                                Icons.directions_run_rounded,
-                                color: colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        title: Text(
-                          product.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${product.category} · ${formatRupiah(product.price)}',
-                          style: TextStyle(
-                            fontSize:
-                                ChatLayoutTokens.fontCaption,
-                            color:
-                                colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            controller.shareProductToChannel(
-                              targetChannel,
-                              product,
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                colorScheme.primary,
-                            foregroundColor:
-                                colorScheme.onPrimary,
-                            minimumSize: const Size(
-                              76,
-                              ChatLayoutTokens.minTapTarget,
-                            ),
-                            padding:
-                                const EdgeInsets.symmetric(
-                              horizontal: 14,
-                            ),
-                          ),
-                          child: const Text('Kirim'),
-                        ),
-                      );
-                    },
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: colorScheme.primary
+                        .withValues(alpha: 0.14),
+                    child: Icon(
+                      Icons.photo_library_outlined,
+                      color: colorScheme.primary,
+                    ),
                   ),
+                  title: const Text(
+                    'Pilih dari Galeri',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Ambil foto dari penyimpanan perangkat',
+                    style: TextStyle(
+                      fontSize: ChatLayoutTokens.fontCaption,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickAndSendPhoto(
+                      context: context,
+                      source: ImageSource.gallery,
+                      kind: kind,
+                      recipientTitle: recipientTitle,
+                    );
+                  },
+                ),
+                Divider(height: 1, color: colorScheme.outline),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: colorScheme.primary
+                        .withValues(alpha: 0.14),
+                    child: Icon(
+                      Icons.photo_camera_outlined,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                  title: const Text(
+                    'Ambil dari Kamera',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Foto langsung menggunakan kamera perangkat',
+                    style: TextStyle(
+                      fontSize: ChatLayoutTokens.fontCaption,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickAndSendPhoto(
+                      context: context,
+                      source: ImageSource.camera,
+                      kind: kind,
+                      recipientTitle: recipientTitle,
+                    );
+                  },
                 ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  Uint8List? _decodeDataImageUri(String uri) {
+    if (!uri.startsWith('data:image')) return null;
+    final commaIdx = uri.indexOf(',');
+    if (commaIdx == -1) return null;
+    try {
+      return base64Decode(uri.substring(commaIdx + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _openFullImageViewer(
+    BuildContext context,
+    types.ImageMessage message,
+    Uint8List? memoryBytes,
+  ) {
+    final caption =
+        message.metadata?['caption']?.toString().trim() ?? '';
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.9),
+      builder: (dialogContext) {
+        return Dialog.fullscreen(
+          backgroundColor: Colors.transparent,
+          child: SafeArea(
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: 'Tutup pratinjau',
+                    onPressed: () =>
+                        Navigator.pop(dialogContext),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: Center(
+                      child: memoryBytes != null
+                          ? Image.memory(
+                              memoryBytes,
+                              fit: BoxFit.contain,
+                            )
+                          : Image.network(
+                              message.uri,
+                              fit: BoxFit.contain,
+                            ),
+                    ),
+                  ),
+                ),
+                if (caption.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      20,
+                      10,
+                      20,
+                      20,
+                    ),
+                    child: Text(
+                      caption,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildImageMessage(
+    BuildContext context,
+    types.ImageMessage message, {
+    required int messageWidth,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isSentByMe =
+        message.author.id == _activeSenderUser.id;
+    final caption =
+        message.metadata?['caption']?.toString().trim() ?? '';
+    final memoryBytes = _decodeDataImageUri(message.uri);
+    final maxImgWidth = messageWidth.toDouble().clamp(180.0, 280.0);
+
+    Widget brokenFallback() => Container(
+          width: maxImgWidth,
+          height: 180,
+          color: colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        );
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxImgWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: () => _openFullImageViewer(
+              context,
+              message,
+              memoryBytes,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: maxImgWidth,
+                  maxHeight: 280,
+                ),
+                child: memoryBytes != null
+                    ? Image.memory(
+                        memoryBytes,
+                        width: maxImgWidth,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            brokenFallback(),
+                      )
+                    : Image.network(
+                        message.uri,
+                        width: maxImgWidth,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            brokenFallback(),
+                      ),
+              ),
+            ),
+          ),
+          if (caption.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                8,
+                12,
+                4,
+              ),
+              child: Text(
+                caption,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: ChatLayoutTokens.fontBody,
+                  height: 1.4,
+                  color: isSentByMe
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -821,7 +1100,10 @@ class ChatRoomView extends StatelessWidget {
           )
         : '';
 
-    return DecoratedBox(
+    return GestureDetector(
+      onSecondaryTap: () =>
+          _onMessageLongPress(context, config, message),
+      child: DecoratedBox(
       decoration: BoxDecoration(
         color: isSentByMe
             ? colorScheme.primary
@@ -900,6 +1182,7 @@ class ChatRoomView extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 
@@ -1100,9 +1383,19 @@ class ChatRoomView extends StatelessWidget {
             onSendPressed: (partial) =>
                 _handleSend(config.kind, partial.text),
             onAttachmentPressed: () =>
-                _openShareProductModal(
+                _openPhotoSourcePicker(
               context,
               config.kind,
+              conversation.title,
+            ),
+            imageMessageBuilder: (
+              imageMessage, {
+              required messageWidth,
+            }) =>
+                _buildImageMessage(
+              context,
+              imageMessage,
+              messageWidth: messageWidth,
             ),
             // C.1: onMessageTap dihapus; hanya onMessageLongPress & onAvatarTap
             onMessageLongPress: (_, msg) =>
@@ -1213,7 +1506,7 @@ class ChatRoomView extends StatelessWidget {
             ),
             l10n: ChatL10nEn(
               attachmentButtonAccessibilityLabel:
-                  'Bagikan produk dari katalog',
+                  'Kirim foto dari galeri atau kamera',
               sendButtonAccessibilityLabel: 'Kirim pesan',
               inputPlaceholder:
                   'Tulis pesan atau pertanyaanmu di sini...',
