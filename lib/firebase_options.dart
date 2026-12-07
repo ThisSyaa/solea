@@ -21,10 +21,7 @@ class DefaultFirebaseOptions {
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for android - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return android;
       case TargetPlatform.iOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for ios - '
@@ -60,5 +57,13 @@ class DefaultFirebaseOptions {
     authDomain: 'solea-store.firebaseapp.com',
     storageBucket: 'solea-store.firebasestorage.app',
     measurementId: 'G-JT0F7L7QTX',
+  );
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyBGZej5MDaTZNV_JpmQ5XB9oQpbtG7CMvA',
+    appId: '1:6310803074:android:320a203247f930cb0ce69b',
+    messagingSenderId: '6310803074',
+    projectId: 'solea-store',
+    storageBucket: 'solea-store.firebasestorage.app',
   );
 }

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "6310803074",
+    "project_id": "solea-store",
+    "storage_bucket": "solea-store.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:6310803074:android:320a203247f930cb0ce69b",
+        "android_client_info": {
+          "package_name": "com.solea.demo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "6310803074-rfqca55fdjc1d608mal8nripfm3dcdq0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.solea.demo",
+            "certificate_hash": "35c6e89ddf9951c27a35a7749939a53c2667b928"
+          }
+        },
+        {
+          "client_id": "6310803074-82gokcchiho2rp38dlqdrmqdd6s55cur.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGZej5MDaTZNV_JpmQ5XB9oQpbtG7CMvA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "6310803074-82gokcchiho2rp38dlqdrmqdd6s55cur.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

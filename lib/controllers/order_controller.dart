@@ -267,7 +267,7 @@ Future<String?> createOrder({
         .collection('users')
         .doc(user.uid)
         .collection('orders')
-        .doc();
+        .doc('SL-${DateTime.now().microsecondsSinceEpoch}');
 
     final orderData = <String, dynamic>{
       'id': orderRef.id,
