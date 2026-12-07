@@ -13,6 +13,9 @@ class CartController extends ChangeNotifier {
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final List<CartItem> _items = [];
+  final Set<String> _selectedKeys = <String>{};
+
+  String _itemKey(CartItem item) => '${item.product.name}::${item.size}';
 
   String? _loadedUid;
   String? _lastError;
@@ -34,6 +37,44 @@ class CartController extends ChangeNotifier {
       _items.fold<int>(0, (runningTotal, item) {
         return runningTotal + item.subtotal;
       });
+
+  bool isSelected(CartItem item) => _selectedKeys.contains(_itemKey(item));
+
+  List<CartItem> get selectedItems =>
+      List<CartItem>.unmodifiable(_items.where(isSelected));
+
+  int get selectedTotalItems =>
+      selectedItems.fold<int>(0, (runningTotal, item) {
+        return runningTotal + item.quantity;
+      });
+
+  int get selectedSubtotal =>
+      selectedItems.fold<int>(0, (runningTotal, item) {
+        return runningTotal + item.subtotal;
+      });
+
+  bool get isAllSelected => _items.isNotEmpty && _items.every(isSelected);
+
+  void toggleSelected(CartItem item) {
+    final key = _itemKey(item);
+    if (_selectedKeys.contains(key)) {
+      _selectedKeys.remove(key);
+    } else {
+      _selectedKeys.add(key);
+    }
+    notifyListeners();
+  }
+
+  void toggleSelectAll(bool selectAll) {
+    if (selectAll) {
+      _selectedKeys
+        ..clear()
+        ..addAll(_items.map(_itemKey));
+    } else {
+      _selectedKeys.clear();
+    }
+    notifyListeners();
+  }
 
   bool get isLoading => _isLoading;
 
@@ -78,6 +119,7 @@ class CartController extends ChangeNotifier {
     if (_loadedUid != user.uid) {
       _generation++;
       _items.clear();
+      _selectedKeys.clear();
       _hasLoaded = false;
     }
 
@@ -165,6 +207,9 @@ class CartController extends ChangeNotifier {
       _items
         ..clear()
         ..addAll(restoredItems);
+      _selectedKeys
+        ..clear()
+        ..addAll(restoredItems.map(_itemKey));
 
       _hasLoaded = true;
       _lastError = null;
@@ -207,15 +252,16 @@ class CartController extends ChangeNotifier {
     );
 
     if (index == -1) {
-      _items.add(
-        CartItem(
-          product: product,
-          size: size,
-          quantity: quantity,
-        ),
+      final newItem = CartItem(
+        product: product,
+        size: size,
+        quantity: quantity,
       );
+      _items.add(newItem);
+      _selectedKeys.add(_itemKey(newItem));
     } else {
       _items[index].quantity += quantity;
+      _selectedKeys.add(_itemKey(_items[index]));
     }
 
     _changed();
@@ -241,6 +287,7 @@ class CartController extends ChangeNotifier {
 
     if (item.quantity <= 1) {
       _items.remove(item);
+      _selectedKeys.remove(_itemKey(item));
     } else {
       item.quantity--;
     }
@@ -256,6 +303,7 @@ class CartController extends ChangeNotifier {
     final removed = _items.remove(item);
 
     if (removed) {
+      _selectedKeys.remove(_itemKey(item));
       _changed();
     }
   }
@@ -276,6 +324,28 @@ class CartController extends ChangeNotifier {
         .toList();
   }
 
+  List<CartItem> selectedSnapshot() {
+    return _items
+        .where(isSelected)
+        .map(
+          (item) => CartItem(
+            product: item.product,
+            size: item.size,
+            quantity: item.quantity,
+          ),
+        )
+        .toList();
+  }
+
+  void removeSelected() {
+    final before = _items.length;
+    _items.removeWhere(isSelected);
+    _selectedKeys.clear();
+    if (_items.length != before) {
+      _changed();
+    }
+  }
+
   // =========================================================
   // CLEAR CART
   // =========================================================
@@ -284,6 +354,7 @@ class CartController extends ChangeNotifier {
     if (_items.isEmpty) return;
 
     _items.clear();
+    _selectedKeys.clear();
     _changed();
   }
 
@@ -366,6 +437,7 @@ class CartController extends ChangeNotifier {
     _generation++;
 
     _items.clear();
+    _selectedKeys.clear();
     _loadedUid = null;
     _lastError = null;
     _isLoading = false;

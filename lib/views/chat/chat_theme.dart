@@ -31,6 +31,7 @@ enum ChatKind {
   bot,
   admin,
   group,
+  announcement,
   direct,
 }
 
@@ -85,7 +86,18 @@ class ChatKindConfig {
       );
     }
 
-    final isGroup = conversationId == 'community_global';
+    if (ChatController.isAnnouncementRoomId(conversationId)) {
+      return const ChatKindConfig(
+        kind: ChatKind.announcement,
+        isPinnedOfficial: false,
+        canModerate: true,
+        showSenderNames: true,
+        quickPrompts: [],
+      );
+    }
+
+    final isGroup =
+        ChatController.isCommunityGroupRoomId(conversationId);
     return ChatKindConfig(
       kind: isGroup ? ChatKind.group : ChatKind.direct,
       isPinnedOfficial: false,
@@ -110,16 +122,28 @@ class ChatKindConfig {
             controller.isAdminOnline ? 'Online' : 'Offline';
         return '$status · membalas ±10 menit';
       case ChatKind.group:
-        return '${controller.onlineCommunityCount} anggota online';
+        final community =
+            ChatController.communityForRoomId(conversationId);
+        final memberCount = community != null
+            ? controller
+                    .membersForCommunity(community.id)
+                    .length +
+                1
+            : 1;
+        return community != null
+            ? '${community.categoryLabel} · $memberCount anggota'
+            : '$memberCount anggota';
+      case ChatKind.announcement:
+        return 'Pengumuman · Hanya admin komunitas';
       case ChatKind.direct:
-        if (controller.isUserBlocked(conversationId)) {
+        final targetUid =
+            controller.peerUidForConversation(conversationId) ??
+                conversationId;
+        if (controller.isUserBlocked(targetUid)) {
           return 'Pengguna ini kamu blokir';
         }
-        final peer = ChatController.peerContacts.firstWhere(
-          (c) => c.id == conversationId,
-          orElse: () => ChatController.peerContacts.first,
-        );
-        return peer.subtitle;
+        final peer = controller.findPeerContact(conversationId);
+        return peer?.subtitle ?? 'Pesan pribadi';
     }
   }
 }

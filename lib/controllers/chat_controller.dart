@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart'
     as types;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_helpers.dart';
 import '../services/ai_chat_service.dart';
@@ -55,17 +57,131 @@ class ChatConversationItem {
 
 class PeerUserContact {
   final String id;
+  final String? peerUid;
   final String name;
+  final String? username;
   final String subtitle;
   final String avatarUrl;
   final bool isGroup;
+  final String? lastMessage;
+  final int? lastMessageAtMs;
 
   const PeerUserContact({
     required this.id,
+    this.peerUid,
     required this.name,
+    this.username,
     required this.subtitle,
     required this.avatarUrl,
     this.isGroup = false,
+    this.lastMessage,
+    this.lastMessageAtMs,
+  });
+}
+
+class ShoeCommunityInfo {
+  final String id;
+  final String name;
+  final String categoryLabel;
+  final String description;
+  final String avatarUrl;
+
+  const ShoeCommunityInfo({
+    required this.id,
+    required this.name,
+    required this.categoryLabel,
+    required this.description,
+    required this.avatarUrl,
+  });
+
+  String get announcementRoomId => '${id}_announcements';
+  String get membersRoomId => '${id}_members';
+
+  PeerUserContact toPeerContact() => PeerUserContact(
+        id: id,
+        name: name,
+        subtitle: '$categoryLabel · Komunitas SOLEA',
+        avatarUrl: avatarUrl,
+        isGroup: true,
+      );
+}
+
+class CommunityMember {
+  final String uid;
+  final String name;
+  final String? username;
+  final bool isAdminOwner;
+  final int joinedAtMs;
+
+  const CommunityMember({
+    required this.uid,
+    required this.name,
+    this.username,
+    this.isAdminOwner = false,
+    this.joinedAtMs = 0,
+  });
+}
+
+class CommunityReportRecord {
+  final String id;
+  final String communityId;
+  final String targetUserId;
+  final String targetUserName;
+  final String reason;
+  final String? messageText;
+  final int createdAtMs;
+  final String status;
+
+  const CommunityReportRecord({
+    required this.id,
+    required this.communityId,
+    required this.targetUserId,
+    required this.targetUserName,
+    required this.reason,
+    this.messageText,
+    required this.createdAtMs,
+    this.status = 'open',
+  });
+}
+
+class CommunityMediaLinkItem {
+  final String id;
+  final bool isMedia;
+  final String title;
+  final String url;
+  final String senderName;
+  final int createdAtMs;
+
+  const CommunityMediaLinkItem({
+    required this.id,
+    required this.isMedia,
+    required this.title,
+    required this.url,
+    required this.senderName,
+    required this.createdAtMs,
+  });
+}
+
+enum FriendRelationStatus {
+  none,
+  outgoingPending,
+  incomingPending,
+  friends,
+}
+
+class FriendProfile {
+  final String uid;
+  final String name;
+  final String? username;
+  final String? metInCommunity;
+  final int updatedAtMs;
+
+  const FriendProfile({
+    required this.uid,
+    required this.name,
+    this.username,
+    this.metInCommunity,
+    this.updatedAtMs = 0,
   });
 }
 
@@ -77,6 +193,94 @@ class ChatController extends ChangeNotifier {
   }
 
   static final ChatController instance = ChatController._();
+
+  static const String communityGroupId = 'community_global';
+
+  static const List<ShoeCommunityInfo> communities = [
+    ShoeCommunityInfo(
+      id: communityGroupId,
+      name: 'Sneakerheads Lounge',
+      categoryLabel: 'Semua Kategori',
+      description:
+          'Ruang diskusi umum pecinta sepatu & koleksi terbaru SOLEA.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=240&q=80',
+    ),
+    ShoeCommunityInfo(
+      id: 'community_casual',
+      name: 'Kasual & Harian',
+      categoryLabel: 'Sneakers · Lifestyle',
+      description:
+          'Diskusi sneakers low-top, high-top, slip-on, kanvas, chunky, hingga sepatu santai sehari-hari.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1573875133340-0b589f59a8c4?auto=format&fit=crop&w=240&q=80',
+    ),
+    ShoeCommunityInfo(
+      id: 'community_running',
+      name: 'Running Shoes Club',
+      categoryLabel: 'Running',
+      description:
+          'Komunitas lari: review bantalan empuk, bobot ringan, dan rekomendasi sepatu 5K–marathon.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1606107557195-0e29a4b5b4aa?auto=format&fit=crop&w=240&q=80',
+    ),
+    ShoeCommunityInfo(
+      id: 'community_training',
+      name: 'Training & Gym',
+      categoryLabel: 'Training',
+      description:
+          'Diskusi sepatu bersol stabil untuk latihan beban, HIIT, dan olahraga indoor.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1591311630200-ffa9120a540f?auto=format&fit=crop&w=240&q=80',
+    ),
+    ShoeCommunityInfo(
+      id: 'community_basketball',
+      name: 'Basketball & Court',
+      categoryLabel: 'Basketball',
+      description:
+          'Komunitas sepatu basket & olahraga court: bahas grip, traksi tajam, dan ankle support.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1710553455483-b8c48d365c23?auto=format&fit=crop&w=240&q=80',
+    ),
+    ShoeCommunityInfo(
+      id: 'community_outdoor',
+      name: 'Outdoor, Trail & Boots',
+      categoryLabel: 'Outdoor · Boots',
+      description:
+          'Diskusi sepatu hiking/trail anti-slip dan outdoor boots kokoh untuk medan berat & cuaca hujan.',
+      avatarUrl:
+          'https://images.unsplash.com/photo-1516538638415-6617293b0737?auto=format&fit=crop&w=240&q=80',
+    ),
+  ];
+
+  static bool isDirectRoomId(String roomId) =>
+      roomId.startsWith('dm_');
+
+  static bool isAnnouncementRoomId(String roomId) =>
+      communities.any((c) => c.announcementRoomId == roomId);
+
+  static bool isCommunityGroupRoomId(String roomId) =>
+      communities.any((c) => c.id == roomId);
+
+  static ShoeCommunityInfo? communityForRoomId(String roomId) {
+    for (final c in communities) {
+      if (c.id == roomId || c.announcementRoomId == roomId) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  static String _dmInboxRoomId(String uid) =>
+      'dm_inbox_${uid.trim()}';
+
+  static String _friendsRoomId(String uid) =>
+      'dm_friends_${uid.trim()}';
+
+  static String buildDirectRoomId(String uidA, String uidB) {
+    final ids = [uidA.trim(), uidB.trim()]..sort();
+    return 'dm_${ids[0]}_${ids[1]}';
+  }
 
   // IDENTITAS USER & PARTISIPAN CHAT
 
@@ -96,37 +300,19 @@ class ChatController extends ChangeNotifier {
         'https://avatars.githubusercontent.com/u/174694675?v=4',
   );
 
-  static const List<PeerUserContact> peerContacts = [
-    PeerUserContact(
-      id: 'community_global',
-      name: 'Sneakerheads Lounge (Grup)',
-      subtitle: 'Ruang diskusi publik pengguna SOLEA',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=240&q=80',
-      isGroup: true,
-    ),
-    PeerUserContact(
-      id: 'peer_raka',
-      name: 'Raka Pratama',
-      subtitle: 'Sneaker Enthusiast · Online',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
-    ),
-    PeerUserContact(
-      id: 'peer_nadia',
-      name: 'Nadia Putri',
-      subtitle: 'Runner & Collector · Online',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=240&q=80',
-    ),
-    PeerUserContact(
-      id: 'peer_dimas',
-      name: 'Dimas Arya',
-      subtitle: 'Basketball Player · Aktif baru saja',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
-    ),
-  ];
+  static PeerUserContact get communityGroupContact =>
+      communities.first.toPeerContact();
+
+  final List<PeerUserContact> _directContacts = [];
+
+  List<PeerUserContact> get peerContacts =>
+      List.unmodifiable([
+        for (final c in communities) c.toPeerContact(),
+        ..._directContacts,
+      ]);
+
+  List<PeerUserContact> get directContacts =>
+      List.unmodifiable(_directContacts);
 
   types.User get currentUser {
     final uid = AuthController.currentUid ?? 'guest_user';
@@ -154,20 +340,36 @@ class ChatController extends ChangeNotifier {
   final Map<String, List<types.Message>> _userRoomMessages =
       {};
 
-  String _activeUserRoomId = peerContacts.first.id;
+  String _activeUserRoomId = communityGroupId;
   SoleaChatChannel? _activeChannel;
 
   bool _isBotTyping = false;
   bool _isAdminTyping = false;
-  bool _isPeerTyping = false;
+  final bool _isPeerTyping = false;
   bool? _isAdminOnline;
   bool? _showBotEscalateToAdmin;
   String? _lastEscalatableQuery;
+  String? _connectedUid;
+  String? _directChatsError;
+  String? _lastDirectChatNotice;
+  final Map<String, int> _directRoomLastReadMs = {};
+  final Set<String> _mutedCommunityIds = <String>{};
+  final Map<String, FriendProfile> _friendsMap = {};
+  final Map<String, FriendProfile> _incomingFriendRequests =
+      {};
+  final Map<String, FriendProfile> _outgoingFriendRequests =
+      {};
+  final Map<String, List<CommunityMember>> _communityMembers =
+      {};
+  final Map<String, List<CommunityReportRecord>>
+      _communityReports = {};
+  final Set<String> _joinedCommunityIds = <String>{};
 
   int? _unreadBotCount;
   int? _unreadAdminCount;
   Map<String, int>? _unreadUserRoomCounts;
   Set<String>? _blockedUserIds;
+  final Map<String, String> _blockedUserNames = {};
   DmPrivacyPermission? _dmPrivacy;
 
   Set<String> get blockedUserIds =>
@@ -176,16 +378,154 @@ class ChatController extends ChangeNotifier {
   DmPrivacyPermission get dmPrivacy =>
       _dmPrivacy ?? DmPrivacyPermission.everyone;
 
+  String? get directChatsError => _directChatsError;
+
+  String? get lastDirectChatNotice => _lastDirectChatNotice;
+
   bool isUserBlocked(String userId) =>
       blockedUserIds.contains(userId);
 
+  bool isCommunityMuted(String communityId) =>
+      _mutedCommunityIds.contains(communityId);
+
+  bool isFriend(String uid) => _friendsMap.containsKey(uid);
+
+  FriendRelationStatus friendStatus(String uid) {
+    if (_friendsMap.containsKey(uid)) {
+      return FriendRelationStatus.friends;
+    }
+    if (_incomingFriendRequests.containsKey(uid)) {
+      return FriendRelationStatus.incomingPending;
+    }
+    if (_outgoingFriendRequests.containsKey(uid)) {
+      return FriendRelationStatus.outgoingPending;
+    }
+    return FriendRelationStatus.none;
+  }
+
+  List<FriendProfile> get friends {
+    final list = _friendsMap.values.toList()
+      ..sort(
+        (a, b) => a.name
+            .toLowerCase()
+            .compareTo(b.name.toLowerCase()),
+      );
+    return List.unmodifiable(list);
+  }
+
+  List<FriendProfile> get incomingFriendRequests {
+    final list = _incomingFriendRequests.values.toList()
+      ..sort(
+        (a, b) => b.updatedAtMs.compareTo(a.updatedAtMs),
+      );
+    return List.unmodifiable(list);
+  }
+
+  List<FriendProfile> get outgoingFriendRequests {
+    final list = _outgoingFriendRequests.values.toList()
+      ..sort(
+        (a, b) => b.updatedAtMs.compareTo(a.updatedAtMs),
+      );
+    return List.unmodifiable(list);
+  }
+
+  bool isJoinedCommunity(String communityId) =>
+      _joinedCommunityIds.contains(communityId);
+
+  List<CommunityMember> membersForCommunity(
+    String communityId,
+  ) =>
+      List.unmodifiable(
+        _communityMembers[communityId] ?? const [],
+      );
+
+  List<CommunityReportRecord> reportsForCommunity(
+    String communityId,
+  ) =>
+      List.unmodifiable(
+        _communityReports[communityId] ?? const [],
+      );
+
+  List<types.Message> announcementsForCommunity(
+    String communityId,
+  ) {
+    final community = communityForRoomId(communityId);
+    if (community == null) return const [];
+    return List.unmodifiable(
+      _userRoomMessages[community.announcementRoomId] ??
+          const [],
+    );
+  }
+
+  List<CommunityMediaLinkItem> mediaAndLinksForCommunity(
+    String communityId,
+  ) {
+    final community = communityForRoomId(communityId);
+    if (community == null) return const [];
+
+    final combined = <types.Message>[
+      ...(_userRoomMessages[community.id] ?? const []),
+      ...(_userRoomMessages[community.announcementRoomId] ??
+          const []),
+    ];
+
+    final urlRegex = RegExp(
+      r'(https?:\/\/[^\s]+)',
+      caseSensitive: false,
+    );
+    final items = <CommunityMediaLinkItem>[];
+
+    for (final msg in combined) {
+      final senderName = [
+        msg.author.firstName ?? '',
+        msg.author.lastName ?? '',
+      ].where((s) => s.trim().isNotEmpty).join(' ').trim();
+      final displaySender =
+          senderName.isEmpty ? 'Anggota SOLEA' : senderName;
+      final createdAt = msg.createdAt ?? 0;
+
+      if (msg is types.ImageMessage &&
+          msg.uri.trim().isNotEmpty) {
+        items.add(
+          CommunityMediaLinkItem(
+            id: msg.id,
+            isMedia: true,
+            title: msg.name.trim().isEmpty
+                ? 'Gambar produk'
+                : msg.name.trim(),
+            url: msg.uri.trim(),
+            senderName: displaySender,
+            createdAtMs: createdAt,
+          ),
+        );
+      } else if (msg is types.TextMessage) {
+        final matches = urlRegex.allMatches(msg.text);
+        var linkIndex = 0;
+        for (final match in matches) {
+          final url = match.group(0)?.trim() ?? '';
+          if (url.isEmpty) continue;
+          items.add(
+            CommunityMediaLinkItem(
+              id: '${msg.id}_link_${linkIndex++}',
+              isMedia: false,
+              title: msg.text.replaceAll('\n', ' ').trim(),
+              url: url,
+              senderName: displaySender,
+              createdAtMs: createdAt,
+            ),
+          );
+        }
+      }
+    }
+
+    items.sort(
+      (a, b) => b.createdAtMs.compareTo(a.createdAtMs),
+    );
+    return items;
+  }
+
   Map<String, int> get _roomUnreadMap =>
-      _unreadUserRoomCounts ??= <String, int>{
-        'community_global': 2,
-        'peer_raka': 1,
-        'peer_nadia': 1,
-        'peer_dimas': 0,
-      };
+      _unreadUserRoomCounts ??= <String, int>{};
 
   /// Jika aktif, pesan yang dikirim di tab Admin akan dikirim sebagai Admin SOLEA
   bool _replyAsAdminMode = false;
@@ -193,7 +533,15 @@ class ChatController extends ChangeNotifier {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
       _adminSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _directChatsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
       _userRoomSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _communityMembersSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _communityAnnouncementsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _friendsSub;
 
   List<types.Message> get botMessages =>
       List.unmodifiable(_botMessages);
@@ -218,8 +566,36 @@ class ChatController extends ChangeNotifier {
   PeerUserContact get activePeerContact =>
       peerContacts.firstWhere(
         (c) => c.id == _activeUserRoomId,
-        orElse: () => peerContacts.first,
+        orElse: () => communityGroupContact,
       );
+
+  PeerUserContact? findPeerContact(String conversationId) {
+    for (final c in peerContacts) {
+      if (c.id == conversationId) return c;
+    }
+    return null;
+  }
+
+  String? peerUidForConversation(String conversationId) {
+    final contact = findPeerContact(conversationId);
+    if (contact != null && !contact.isGroup) {
+      return contact.peerUid;
+    }
+    return null;
+  }
+
+  String displayNameForUserId(String userId) {
+    final blockedName = _blockedUserNames[userId];
+    if (blockedName != null && blockedName.isNotEmpty) {
+      return blockedName;
+    }
+    for (final c in _directContacts) {
+      if (c.peerUid == userId || c.id == userId) {
+        return c.name;
+      }
+    }
+    return userId;
+  }
 
   bool get isBotTyping => _isBotTyping;
   bool get isAdminTyping => _isAdminTyping;
@@ -296,6 +672,21 @@ class ChatController extends ChangeNotifier {
 
   ChatConversationItem get activeConversation {
     final currentId = activeConversationId;
+    if (isAnnouncementRoomId(currentId)) {
+      final community = communityForRoomId(currentId);
+      if (community != null) {
+        return ChatConversationItem(
+          id: community.announcementRoomId,
+          title: community.name,
+          subtitle: 'Pengumuman · Hanya admin',
+          avatarUrl: community.avatarUrl,
+          section: ChatConversationSection.komunitas,
+          channel: SoleaChatChannel.user,
+          isGroup: true,
+          isOnline: true,
+        );
+      }
+    }
     final list = allConversations;
     return list.firstWhere(
       (c) => c.id == currentId,
@@ -309,6 +700,11 @@ class ChatController extends ChangeNotifier {
     }
     if (conversationId == 'admin') {
       return _unreadAdminCount ?? 1;
+    }
+    final community = communityForRoomId(conversationId);
+    if (community != null &&
+        isCommunityMuted(community.id)) {
+      return 0;
     }
     return unreadCountForUserRoom(conversationId);
   }
@@ -331,7 +727,29 @@ class ChatController extends ChangeNotifier {
         return '📷 Gambar: ${msg.name}';
       }
     }
+
+    final peer = findPeerContact(conversationId);
+    final storedLast = peer?.lastMessage?.trim();
+    if (storedLast != null && storedLast.isNotEmpty) {
+      return storedLast;
+    }
+
     return 'Mulai percakapan...';
+  }
+
+  int? lastMessageTimestampMs(String conversationId) {
+    if (conversationId == 'bot' && _botMessages.isNotEmpty) {
+      return _botMessages.first.createdAt;
+    }
+    if (conversationId == 'admin' &&
+        _adminMessages.isNotEmpty) {
+      return _adminMessages.first.createdAt;
+    }
+    final roomMessages = _userRoomMessages[conversationId];
+    if (roomMessages != null && roomMessages.isNotEmpty) {
+      return roomMessages.first.createdAt;
+    }
+    return findPeerContact(conversationId)?.lastMessageAtMs;
   }
 
   void selectConversation(String conversationId) {
@@ -344,14 +762,25 @@ class ChatController extends ChangeNotifier {
       return;
     }
     final exists =
-        peerContacts.any((c) => c.id == conversationId);
+        peerContacts.any((c) => c.id == conversationId) ||
+            isAnnouncementRoomId(conversationId);
     final targetRoomId = exists
         ? conversationId
-        : peerContacts.first.id;
+        : (isDirectRoomId(conversationId)
+            ? conversationId
+            : communityGroupId);
     _activeUserRoomId = targetRoomId;
     _roomUnreadMap[targetRoomId] = 0;
     _activeChannel = SoleaChatChannel.user;
     _subscribeUserRoomFirestore(targetRoomId);
+    if (isDirectRoomId(targetRoomId)) {
+      _markDirectRoomRead(targetRoomId);
+    } else {
+      final community = communityForRoomId(targetRoomId);
+      if (community != null) {
+        subscribeCommunityInfo(community.id);
+      }
+    }
     notifyListeners();
   }
 
@@ -366,6 +795,9 @@ class ChatController extends ChangeNotifier {
         break;
       case SoleaChatChannel.user:
         _roomUnreadMap[_activeUserRoomId] = 0;
+        if (isDirectRoomId(_activeUserRoomId)) {
+          _markDirectRoomRead(_activeUserRoomId);
+        }
         break;
     }
     notifyListeners();
@@ -472,92 +904,821 @@ class ChatController extends ChangeNotifier {
   }
 
   void _initUserRooms() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-
-    _userRoomMessages['community_global'] = [
-      types.TextMessage(
-        id: 'comm_3',
-        author: const types.User(
-          id: 'peer_nadia',
-          firstName: 'Nadia',
-          lastName: 'Putri',
-          imageUrl:
-              'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=240&q=80',
-        ),
-        createdAt: now - 120000,
-        text:
-            'Setuju! Kalau buat lari pagi Air Runner Pro bantalannya empuk banget, kalau buat harian kampus aku pilih Urban White.',
-      ),
-      types.TextMessage(
-        id: 'comm_2',
-        author: const types.User(
-          id: 'peer_raka',
-          firstName: 'Raka',
-          lastName: 'Pratama',
-          imageUrl:
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
-        ),
-        createdAt: now - 240000,
-        text:
-            'Halo teman-teman! Ada yang udah coba seri Street Classic atau Air Runner Pro di SOLEA? Gimana fitting ukurannya?',
-      ),
-    ];
-
-    _userRoomMessages['peer_raka'] = [
-      types.TextMessage(
-        id: 'raka_1',
-        author: const types.User(
-          id: 'peer_raka',
-          firstName: 'Raka',
-          lastName: 'Pratama',
-          imageUrl:
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
-        ),
-        createdAt: now - 180000,
-        text:
-            'Halo! Lagi nyari sneaker model apa nih di SOLEA?',
-      ),
-    ];
-
-    _userRoomMessages['peer_nadia'] = [
-      types.TextMessage(
-        id: 'nadia_1',
-        author: const types.User(
-          id: 'peer_nadia',
-          firstName: 'Nadia',
-          lastName: 'Putri',
-          imageUrl:
-              'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=240&q=80',
-        ),
-        createdAt: now - 300000,
-        text:
-            'Hai! Kalau butuh saran sepatu running yang ringan kabari aja ya 👟',
-      ),
-    ];
-
-    _userRoomMessages['peer_dimas'] = [
-      types.TextMessage(
-        id: 'dimas_1',
-        author: const types.User(
-          id: 'peer_dimas',
-          firstName: 'Dimas',
-          lastName: 'Arya',
-          imageUrl:
-              'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
-        ),
-        createdAt: now - 420000,
-        text:
-            'Bro, Court Vision buat main indoor grip-nya mantap banget!',
-      ),
-    ];
+    for (final c in communities) {
+      _userRoomMessages[c.id] = [];
+      _userRoomMessages[c.announcementRoomId] = [];
+    }
   }
 
   // SINKRONISASI REAL-TIME CLOUD FIRESTORE (MULTI-PLATFORM)
 
   void connectRealtimeStreams() {
+    final uid = AuthController.currentUid;
+    if (_connectedUid != uid) {
+      _adminSub?.cancel();
+      _directChatsSub?.cancel();
+      _userRoomSub?.cancel();
+      _communityMembersSub?.cancel();
+      _communityAnnouncementsSub?.cancel();
+      _friendsSub?.cancel();
+      _directContacts.clear();
+      _userRoomMessages.clear();
+      _initUserRooms();
+      _roomUnreadMap.clear();
+      _blockedUserIds = null;
+      _blockedUserNames.clear();
+      _directChatsError = null;
+      _lastDirectChatNotice = null;
+      _directRoomLastReadMs.clear();
+      _mutedCommunityIds.clear();
+      _friendsMap.clear();
+      _incomingFriendRequests.clear();
+      _outgoingFriendRequests.clear();
+      _communityMembers.clear();
+      _communityReports.clear();
+      _joinedCommunityIds.clear();
+      _activeUserRoomId = communityGroupId;
+      _connectedUid = uid;
+    }
+    _loadLocalChatPreferences().then((_) {
+      _subscribeDirectChatsFirestore();
+      _subscribeFriendsFirestore();
+    });
     _subscribeAdminFirestore();
     _subscribeUserRoomFirestore(_activeUserRoomId);
+    final activeCommunity =
+        communityForRoomId(_activeUserRoomId);
+    if (activeCommunity != null) {
+      subscribeCommunityInfo(activeCommunity.id);
+    }
     _loadModerationAndPrivacyFromFirestore();
+  }
+
+  String _lastReadPrefsKey(String uid) =>
+      'solea_dm_last_read_$uid';
+  String _mutedPrefsKey(String uid) =>
+      'solea_muted_communities_$uid';
+  String _friendsPrefsKey(String uid) =>
+      'solea_friends_$uid';
+  String _reportsPrefsKey(String uid) =>
+      'solea_community_reports_$uid';
+
+  Future<void> _loadLocalChatPreferences() async {
+    final uid = AuthController.currentUid;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final rawRead = prefs.getString(_lastReadPrefsKey(uid));
+      if (rawRead != null && rawRead.isNotEmpty) {
+        final decoded = jsonDecode(rawRead);
+        if (decoded is Map) {
+          _directRoomLastReadMs.clear();
+          decoded.forEach((key, value) {
+            if (value is num) {
+              _directRoomLastReadMs[key.toString()] =
+                  value.toInt();
+            }
+          });
+        }
+      }
+
+      final mutedList =
+          prefs.getStringList(_mutedPrefsKey(uid));
+      if (mutedList != null) {
+        _mutedCommunityIds
+          ..clear()
+          ..addAll(mutedList);
+      }
+
+      final rawFriends =
+          prefs.getString(_friendsPrefsKey(uid));
+      if (rawFriends != null && rawFriends.isNotEmpty) {
+        final decoded = jsonDecode(rawFriends);
+        if (decoded is Map) {
+          _friendsMap.clear();
+          decoded.forEach((key, value) {
+            final fid = key.toString().trim();
+            if (fid.isEmpty) return;
+            if (value is Map) {
+              _friendsMap[fid] = FriendProfile(
+                uid: fid,
+                name: value['name']?.toString().trim().isNotEmpty ==
+                        true
+                    ? value['name'].toString().trim()
+                    : 'Pengguna SOLEA',
+                username: value['username']?.toString().trim(),
+                metInCommunity:
+                    value['metInCommunity']?.toString().trim(),
+                updatedAtMs: value['updatedAtMs'] is num
+                    ? (value['updatedAtMs'] as num).toInt()
+                    : 0,
+              );
+            } else {
+              _friendsMap[fid] = FriendProfile(
+                uid: fid,
+                name: value.toString(),
+              );
+            }
+          });
+        }
+      }
+
+      final rawReports =
+          prefs.getString(_reportsPrefsKey(uid));
+      if (rawReports != null && rawReports.isNotEmpty) {
+        final decoded = jsonDecode(rawReports);
+        if (decoded is List) {
+          _communityReports.clear();
+          for (final item in decoded) {
+            if (item is! Map) continue;
+            final cid =
+                item['communityId']?.toString().trim() ?? '';
+            if (cid.isEmpty) continue;
+            final list = _communityReports.putIfAbsent(
+              cid,
+              () => [],
+            );
+            list.add(
+              CommunityReportRecord(
+                id: item['id']?.toString() ?? '',
+                communityId: cid,
+                targetUserId:
+                    item['targetUserId']?.toString() ?? '',
+                targetUserName:
+                    item['targetUserName']?.toString() ?? '',
+                reason: item['reason']?.toString() ?? '',
+                messageText:
+                    item['messageText']?.toString(),
+                createdAtMs: item['createdAtMs'] is num
+                    ? (item['createdAtMs'] as num).toInt()
+                    : 0,
+                status:
+                    item['status']?.toString() ?? 'open',
+              ),
+            );
+          }
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _saveDirectLastReadLocal() async {
+    final uid = AuthController.currentUid;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _lastReadPrefsKey(uid),
+        jsonEncode(_directRoomLastReadMs),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _saveFriendsLocal() async {
+    final uid = AuthController.currentUid;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final map = <String, dynamic>{
+        for (final entry in _friendsMap.entries)
+          entry.key: {
+            'name': entry.value.name,
+            'username': entry.value.username ?? '',
+            'metInCommunity':
+                entry.value.metInCommunity ?? '',
+            'updatedAtMs': entry.value.updatedAtMs,
+          },
+      };
+      await prefs.setString(
+        _friendsPrefsKey(uid),
+        jsonEncode(map),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _saveReportsLocal() async {
+    final uid = AuthController.currentUid;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final all = <Map<String, dynamic>>[];
+      for (final list in _communityReports.values) {
+        for (final r in list) {
+          all.add({
+            'id': r.id,
+            'communityId': r.communityId,
+            'targetUserId': r.targetUserId,
+            'targetUserName': r.targetUserName,
+            'reason': r.reason,
+            'messageText': r.messageText ?? '',
+            'createdAtMs': r.createdAtMs,
+            'status': r.status,
+          });
+        }
+      }
+      await prefs.setString(
+        _reportsPrefsKey(uid),
+        jsonEncode(all),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> toggleMuteCommunity(
+    String communityId,
+    bool muted,
+  ) async {
+    if (muted) {
+      _mutedCommunityIds.add(communityId);
+    } else {
+      _mutedCommunityIds.remove(communityId);
+    }
+    notifyListeners();
+
+    final uid = AuthController.currentUid;
+    if (uid == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _mutedPrefsKey(uid),
+        _mutedCommunityIds.toList(),
+      );
+    } catch (_) {}
+  }
+
+  void _subscribeFriendsFirestore() {
+    final user = AuthController.firebaseUser;
+    if (user == null) return;
+
+    _friendsSub?.cancel();
+    _friendsSub = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(_friendsRoomId(user.uid))
+        .collection('messages')
+        .orderBy('createdAtMs', descending: true)
+        .limit(200)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final nextFriends = <String, FriendProfile>{};
+        final nextIncoming = <String, FriendProfile>{};
+        final nextOutgoing = <String, FriendProfile>{};
+        final seenOtherUids = <String>{};
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final action =
+              data['action']?.toString().trim() ?? '';
+          if (action.isEmpty) continue;
+
+          final fromUid =
+              data['fromUid']?.toString().trim() ??
+                  data['authorId']?.toString().trim() ??
+                  '';
+          final toUid =
+              data['toUid']?.toString().trim() ??
+                  data['friendUid']?.toString().trim() ??
+                  '';
+
+          final isFromMe = fromUid == user.uid;
+          final otherUid = isFromMe ? toUid : fromUid;
+          if (otherUid.isEmpty ||
+              otherUid == user.uid ||
+              seenOtherUids.contains(otherUid)) {
+            continue;
+          }
+          seenOtherUids.add(otherUid);
+
+          final otherName = isFromMe
+              ? (data['toName']?.toString().trim() ??
+                  data['friendName']?.toString().trim() ??
+                  '')
+              : (data['fromName']?.toString().trim() ??
+                  [
+                    data['authorFirstName']?.toString() ?? '',
+                    data['authorLastName']?.toString() ?? '',
+                  ]
+                      .where((s) => s.trim().isNotEmpty)
+                      .join(' ')
+                      .trim());
+          final otherUsername = isFromMe
+              ? (data['toUsername']?.toString().trim() ??
+                  data['friendUsername']?.toString().trim() ??
+                  '')
+              : (data['fromUsername']?.toString().trim() ??
+                  '');
+          final metIn =
+              data['communityName']?.toString().trim() ?? '';
+          final updatedAtMs = data['createdAtMs'] is num
+              ? (data['createdAtMs'] as num).toInt()
+              : 0;
+
+          final profile = FriendProfile(
+            uid: otherUid,
+            name: otherName.isNotEmpty
+                ? otherName
+                : (otherUsername.isNotEmpty
+                    ? otherUsername
+                    : 'Pengguna SOLEA'),
+            username:
+                otherUsername.isEmpty ? null : otherUsername,
+            metInCommunity: metIn.isEmpty ? null : metIn,
+            updatedAtMs: updatedAtMs,
+          );
+
+          if (action == 'accept' || action == 'add') {
+            nextFriends[otherUid] = profile;
+          } else if (action == 'request') {
+            if (isFromMe) {
+              nextOutgoing[otherUid] = profile;
+            } else {
+              nextIncoming[otherUid] = profile;
+            }
+          }
+        }
+
+        _friendsMap
+          ..clear()
+          ..addAll(nextFriends);
+        _incomingFriendRequests
+          ..clear()
+          ..addAll(nextIncoming);
+        _outgoingFriendRequests
+          ..clear()
+          ..addAll(nextOutgoing);
+        _saveFriendsLocal();
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+  }
+
+  Future<void> _writeMutualFriendEvent({
+    required String action,
+    required String targetUid,
+    required String targetName,
+    String? targetUsername,
+    String? communityName,
+  }) async {
+    final user = AuthController.firebaseUser;
+    if (user == null) return;
+
+    final myName = (AuthController.currentName ??
+            user.displayName ??
+            'Member SOLEA')
+        .trim();
+    final myUsername =
+        (AuthController.currentUsername ?? '').trim();
+    final cleanTargetName = targetName.trim().isNotEmpty
+        ? targetName.trim()
+        : (targetUsername?.trim().isNotEmpty == true
+            ? targetUsername!.trim()
+            : 'Pengguna SOLEA');
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final payload = <String, dynamic>{
+      'authorId': user.uid,
+      'authorFirstName': currentUser.firstName ?? 'Member',
+      'authorLastName': currentUser.lastName ?? '',
+      'text': '$action:$cleanTargetName',
+      'type': 'friend_event',
+      'action': action,
+      'fromUid': user.uid,
+      'fromName': myName,
+      'fromUsername': myUsername,
+      'toUid': targetUid,
+      'toName': cleanTargetName,
+      'toUsername': targetUsername?.trim() ?? '',
+      'communityName': communityName?.trim() ?? '',
+      'createdAtMs': now,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    try {
+      await Future.wait([
+        FirebaseFirestore.instance
+            .collection('communityChatRooms')
+            .doc(_friendsRoomId(user.uid))
+            .collection('messages')
+            .add(payload),
+        FirebaseFirestore.instance
+            .collection('communityChatRooms')
+            .doc(_friendsRoomId(targetUid))
+            .collection('messages')
+            .add(payload),
+      ]);
+    } catch (_) {}
+  }
+
+  /// Mengirim permintaan pertemanan setelah bertemu di suatu komunitas.
+  Future<String> sendFriendRequest({
+    required String targetUid,
+    required String targetName,
+    String? targetUsername,
+    String? communityName,
+  }) async {
+    final user = AuthController.firebaseUser;
+    final cleanUid = targetUid.trim();
+    if (user == null ||
+        cleanUid.isEmpty ||
+        cleanUid == user.uid ||
+        cleanUid == 'solea_bot' ||
+        cleanUid == 'solea_admin') {
+      return 'Tidak dapat menambahkan pengguna ini.';
+    }
+
+    if (_friendsMap.containsKey(cleanUid)) {
+      return 'Kamu sudah berteman dengan $targetName.';
+    }
+
+    // Jika dia sudah lebih dulu mengirim permintaan, langsung terima agar jadi teman
+    if (_incomingFriendRequests.containsKey(cleanUid)) {
+      await acceptFriendRequest(cleanUid);
+      return 'Sekarang kamu berteman dengan $targetName.';
+    }
+
+    if (_outgoingFriendRequests.containsKey(cleanUid)) {
+      return 'Permintaan pertemanan ke $targetName masih menunggu konfirmasi.';
+    }
+
+    final cleanName = targetName.trim().isNotEmpty
+        ? targetName.trim()
+        : (targetUsername?.trim().isNotEmpty == true
+            ? targetUsername!.trim()
+            : 'Pengguna SOLEA');
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    _outgoingFriendRequests[cleanUid] = FriendProfile(
+      uid: cleanUid,
+      name: cleanName,
+      username: targetUsername?.trim(),
+      metInCommunity: communityName?.trim(),
+      updatedAtMs: now,
+    );
+    notifyListeners();
+
+    await _writeMutualFriendEvent(
+      action: 'request',
+      targetUid: cleanUid,
+      targetName: cleanName,
+      targetUsername: targetUsername,
+      communityName: communityName,
+    );
+
+    return 'Permintaan pertemanan dikirim ke $cleanName.';
+  }
+
+  /// Menerima permintaan pertemanan sehingga kedua pengguna bisa mulai DM 1-on-1.
+  Future<void> acceptFriendRequest(String requesterUid) async {
+    final cleanUid = requesterUid.trim();
+    final pending = _incomingFriendRequests.remove(cleanUid);
+    if (pending == null) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _friendsMap[cleanUid] = FriendProfile(
+      uid: cleanUid,
+      name: pending.name,
+      username: pending.username,
+      metInCommunity: pending.metInCommunity,
+      updatedAtMs: now,
+    );
+    notifyListeners();
+    await _saveFriendsLocal();
+
+    await _writeMutualFriendEvent(
+      action: 'accept',
+      targetUid: cleanUid,
+      targetName: pending.name,
+      targetUsername: pending.username,
+      communityName: pending.metInCommunity,
+    );
+  }
+
+  /// Menolak permintaan pertemanan masuk.
+  Future<void> rejectFriendRequest(String requesterUid) async {
+    final cleanUid = requesterUid.trim();
+    final pending = _incomingFriendRequests.remove(cleanUid);
+    if (pending == null) return;
+    notifyListeners();
+
+    await _writeMutualFriendEvent(
+      action: 'reject',
+      targetUid: cleanUid,
+      targetName: pending.name,
+      targetUsername: pending.username,
+      communityName: pending.metInCommunity,
+    );
+  }
+
+  /// Membatalkan permintaan pertemanan yang sudah dikirim.
+  Future<void> cancelFriendRequest(String targetUid) async {
+    final cleanUid = targetUid.trim();
+    final pending = _outgoingFriendRequests.remove(cleanUid);
+    if (pending == null) return;
+    notifyListeners();
+
+    await _writeMutualFriendEvent(
+      action: 'cancel',
+      targetUid: cleanUid,
+      targetName: pending.name,
+      targetUsername: pending.username,
+      communityName: pending.metInCommunity,
+    );
+  }
+
+  /// Menghapus pertemanan (kedua sisi tidak lagi berteman).
+  Future<void> removeFriend(String targetUid) async {
+    final cleanUid = targetUid.trim();
+    final existing = _friendsMap.remove(cleanUid);
+    if (existing == null) return;
+    notifyListeners();
+    await _saveFriendsLocal();
+
+    await _writeMutualFriendEvent(
+      action: 'remove',
+      targetUid: cleanUid,
+      targetName: existing.name,
+      targetUsername: existing.username,
+      communityName: existing.metInCommunity,
+    );
+  }
+
+  void subscribeCommunityInfo(String communityId) {
+    final community = communityForRoomId(communityId);
+    if (community == null) return;
+
+    // 1. Dengarkan anggota komunitas real-time
+    _communityMembersSub?.cancel();
+    _communityMembersSub = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(community.membersRoomId)
+        .collection('messages')
+        .orderBy('createdAtMs', descending: true)
+        .limit(200)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final byUid = <String, CommunityMember>{};
+        final leftUids = <String>{};
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final uid =
+              data['authorId']?.toString().trim() ?? '';
+          if (uid.isEmpty ||
+              uid == 'solea_bot' ||
+              uid == 'solea_admin' ||
+              byUid.containsKey(uid) ||
+              leftUids.contains(uid)) {
+            continue;
+          }
+          final action =
+              data['action']?.toString().trim() ?? 'join';
+          if (action == 'leave') {
+            leftUids.add(uid);
+            continue;
+          }
+          final name =
+              data['memberName']?.toString().trim() ??
+                  [
+                    data['authorFirstName']?.toString() ?? '',
+                    data['authorLastName']?.toString() ?? '',
+                  ]
+                      .where((s) => s.trim().isNotEmpty)
+                      .join(' ')
+                      .trim();
+          final username =
+              data['memberUsername']?.toString().trim() ?? '';
+          final joinedAt = data['createdAtMs'] is num
+              ? (data['createdAtMs'] as num).toInt()
+              : 0;
+          byUid[uid] = CommunityMember(
+            uid: uid,
+            name: name.isEmpty ? 'Pengguna SOLEA' : name,
+            username: username.isEmpty ? null : username,
+            isAdminOwner: data['isAdminMember'] == true,
+            joinedAtMs: joinedAt,
+          );
+        }
+
+        // Sertakan juga pengguna asli yang sudah pernah mengirim pesan di komunitas ini
+        final roomMsgs =
+            _userRoomMessages[community.id] ?? const [];
+        for (final msg in roomMsgs) {
+          final uid = msg.author.id;
+          if (uid.isEmpty ||
+              uid == 'solea_bot' ||
+              uid == 'solea_admin' ||
+              leftUids.contains(uid) ||
+              byUid.containsKey(uid)) {
+            continue;
+          }
+          final name = [
+            msg.author.firstName ?? '',
+            msg.author.lastName ?? '',
+          ].where((s) => s.trim().isNotEmpty).join(' ').trim();
+          byUid[uid] = CommunityMember(
+            uid: uid,
+            name: name.isEmpty ? 'Pengguna SOLEA' : name,
+            joinedAtMs: msg.createdAt ?? 0,
+          );
+        }
+
+        final myUid = AuthController.currentUid;
+        if (myUid != null) {
+          if (byUid.containsKey(myUid)) {
+            _joinedCommunityIds.add(community.id);
+          } else {
+            _joinedCommunityIds.remove(community.id);
+          }
+        }
+
+        final list = byUid.values.toList()
+          ..sort((a, b) {
+            if (a.uid == myUid) return -1;
+            if (b.uid == myUid) return 1;
+            if (a.isAdminOwner != b.isAdminOwner) {
+              return a.isAdminOwner ? -1 : 1;
+            }
+            return a.name
+                .toLowerCase()
+                .compareTo(b.name.toLowerCase());
+          });
+
+        _communityMembers[community.id] = list;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+
+    // 2. Dengarkan ruang pengumuman komunitas real-time
+    _communityAnnouncementsSub?.cancel();
+    _communityAnnouncementsSub = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(community.announcementRoomId)
+        .collection('messages')
+        .orderBy('createdAtMs', descending: true)
+        .limit(50)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final loaded = snapshot.docs
+            .map(_messageFromFirestoreDoc)
+            .toList();
+        _userRoomMessages[community.announcementRoomId] =
+            loaded;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+
+    // 3. Jika Admin, muat seluruh laporan komunitas ini dari Firestore `communityReports`
+    _loadCommunityReportsFromFirestore(community.id);
+  }
+
+  Future<void> joinCommunity(String communityId) async {
+    final user = AuthController.firebaseUser;
+    final community = communityForRoomId(communityId);
+    if (user == null || community == null) return;
+
+    final myName = (AuthController.currentName ??
+            user.displayName ??
+            'Member SOLEA')
+        .trim();
+    final myUsername =
+        (AuthController.currentUsername ?? '').trim();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    _joinedCommunityIds.add(community.id);
+    final currentList = List<CommunityMember>.from(
+      _communityMembers[community.id] ?? const [],
+    );
+    if (!currentList.any((m) => m.uid == user.uid)) {
+      currentList.insert(
+        0,
+        CommunityMember(
+          uid: user.uid,
+          name: myName,
+          username: myUsername.isEmpty ? null : myUsername,
+          isAdminOwner: isCurrentUserAdmin,
+          joinedAtMs: now,
+        ),
+      );
+      _communityMembers[community.id] = currentList;
+    }
+    notifyListeners();
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('communityChatRooms')
+          .doc(community.membersRoomId)
+          .collection('messages')
+          .add({
+        'authorId': user.uid,
+        'authorFirstName': currentUser.firstName ?? 'Member',
+        'authorLastName': currentUser.lastName ?? '',
+        'memberName': myName,
+        'memberUsername': myUsername,
+        'isAdminMember': isCurrentUserAdmin,
+        'action': 'join',
+        'text': '$myName mengikuti komunitas ${community.name}',
+        'type': 'member_event',
+        'createdAtMs': now,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> leaveCommunity(String communityId) async {
+    final user = AuthController.firebaseUser;
+    final community = communityForRoomId(communityId);
+    if (user == null || community == null) return;
+
+    final myName = (AuthController.currentName ??
+            user.displayName ??
+            'Member SOLEA')
+        .trim();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    _joinedCommunityIds.remove(community.id);
+    final currentList = List<CommunityMember>.from(
+      _communityMembers[community.id] ?? const [],
+    )..removeWhere((m) => m.uid == user.uid);
+    _communityMembers[community.id] = currentList;
+    notifyListeners();
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('communityChatRooms')
+          .doc(community.membersRoomId)
+          .collection('messages')
+          .add({
+        'authorId': user.uid,
+        'authorFirstName': currentUser.firstName ?? 'Member',
+        'authorLastName': currentUser.lastName ?? '',
+        'memberName': myName,
+        'action': 'leave',
+        'text': '$myName keluar dari komunitas ${community.name}',
+        'type': 'member_event',
+        'createdAtMs': now,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _loadCommunityReportsFromFirestore(
+    String communityId,
+  ) async {
+    if (!isCurrentUserAdmin) return;
+    final community = communityForRoomId(communityId);
+    if (community == null) return;
+
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('communityReports')
+          .limit(100)
+          .get();
+
+      final loaded = <CommunityReportRecord>[];
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final roomId =
+            data['roomId']?.toString().trim() ?? '';
+        if (roomId != community.id &&
+            roomId != community.announcementRoomId) {
+          continue;
+        }
+        int createdAtMs = 0;
+        final rawTs = data['createdAt'];
+        if (rawTs is Timestamp) {
+          createdAtMs = rawTs.millisecondsSinceEpoch;
+        } else if (data['createdAtMs'] is num) {
+          createdAtMs = (data['createdAtMs'] as num).toInt();
+        }
+        loaded.add(
+          CommunityReportRecord(
+            id: doc.id,
+            communityId: community.id,
+            targetUserId:
+                data['targetUserId']?.toString() ?? '',
+            targetUserName:
+                data['targetUserName']?.toString() ??
+                    community.name,
+            reason: data['reason']?.toString() ?? '',
+            messageText:
+                data['messageText']?.toString(),
+            createdAtMs: createdAtMs,
+            status: data['status']?.toString() ?? 'open',
+          ),
+        );
+      }
+      loaded.sort(
+        (a, b) => b.createdAtMs.compareTo(a.createdAtMs),
+      );
+      _communityReports[community.id] = loaded;
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> _loadModerationAndPrivacyFromFirestore() async {
@@ -570,10 +1731,17 @@ class ChatController extends ChangeNotifier {
           .doc(user.uid)
           .collection('blockedUsers')
           .get();
-      final ids = blockedSnap.docs
-          .map((d) => d.id)
-          .where((id) => id.isNotEmpty)
-          .toSet();
+      final ids = <String>{};
+      _blockedUserNames.clear();
+      for (final d in blockedSnap.docs) {
+        if (d.id.isEmpty) continue;
+        ids.add(d.id);
+        final blockedName =
+            d.data()['blockedName']?.toString().trim() ?? '';
+        if (blockedName.isNotEmpty) {
+          _blockedUserNames[d.id] = blockedName;
+        }
+      }
       _blockedUserIds = ids;
 
       final privacyDoc = await FirebaseFirestore.instance
@@ -637,6 +1805,9 @@ class ChatController extends ChangeNotifier {
     }
 
     blockedUserIds.add(cleanId);
+    if (targetUserName.trim().isNotEmpty) {
+      _blockedUserNames[cleanId] = targetUserName.trim();
+    }
     notifyListeners();
 
     final user = AuthController.firebaseUser;
@@ -662,6 +1833,7 @@ class ChatController extends ChangeNotifier {
     if (cleanId.isEmpty) return;
 
     blockedUserIds.remove(cleanId);
+    _blockedUserNames.remove(cleanId);
     notifyListeners();
 
     final user = AuthController.firebaseUser;
@@ -683,12 +1855,40 @@ class ChatController extends ChangeNotifier {
     String? messageId,
     String? messageText,
     required String reason,
+    String? communityIdOverride,
   }) async {
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) return;
 
     final user = AuthController.firebaseUser;
     final reporterId = user?.uid ?? currentUser.id;
+    final roomId =
+        communityIdOverride ?? activeConversationId;
+    final community = communityForRoomId(roomId);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final recordId = 'rep_$now';
+
+    if (community != null) {
+      final list = _communityReports.putIfAbsent(
+        community.id,
+        () => [],
+      );
+      list.insert(
+        0,
+        CommunityReportRecord(
+          id: recordId,
+          communityId: community.id,
+          targetUserId: targetUserId,
+          targetUserName: targetUserName,
+          reason: cleanReason,
+          messageText: messageText,
+          createdAtMs: now,
+          status: 'open',
+        ),
+      );
+      notifyListeners();
+      await _saveReportsLocal();
+    }
 
     try {
       await FirebaseFirestore.instance
@@ -700,12 +1900,13 @@ class ChatController extends ChangeNotifier {
         'messageId': messageId ?? '',
         'messageText': messageText ?? '',
         'reason': cleanReason,
-        'roomId': activeConversationId,
+        'roomId': roomId,
         'status': 'open',
+        'createdAtMs': now,
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
-      // Tetap sukses di UI jika offline / simulasi lokal
+      // Tetap tercatat di daftar laporan lokal jika offline
     }
   }
 
@@ -738,8 +1939,150 @@ class ChatController extends ChangeNotifier {
     );
   }
 
+  void _subscribeDirectChatsFirestore() {
+    final user = AuthController.firebaseUser;
+    if (user == null) return;
+
+    _directChatsSub?.cancel();
+    _directChatsSub = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(_dmInboxRoomId(user.uid))
+        .collection('messages')
+        .orderBy('createdAtMs', descending: true)
+        .limit(120)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final existingById = <String, PeerUserContact>{
+          for (final c in _directContacts) c.id: c,
+        };
+        final latestByRoom = <String, PeerUserContact>{};
+        final unreadByRoom = <String, int>{};
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+          final roomId =
+              data['roomId']?.toString().trim() ?? '';
+          if (!isDirectRoomId(roomId)) continue;
+
+          final senderUid =
+              data['senderUid']?.toString().trim() ??
+                  data['authorId']?.toString().trim() ??
+                  '';
+          final isSentByMe = senderUid == user.uid;
+
+          final createdAtMs = data['createdAtMs'] is num
+              ? (data['createdAtMs'] as num).toInt()
+              : 0;
+          final lastReadMs =
+              _directRoomLastReadMs[roomId] ?? 0;
+
+          if (!isSentByMe && createdAtMs > lastReadMs) {
+            unreadByRoom[roomId] =
+                (unreadByRoom[roomId] ?? 0) + 1;
+          }
+
+          if (latestByRoom.containsKey(roomId)) continue;
+
+          final peerUid = isSentByMe
+              ? (data['peerUid']?.toString().trim() ?? '')
+              : senderUid;
+          if (peerUid.isEmpty || peerUid == user.uid) continue;
+
+          final peerName = isSentByMe
+              ? (data['peerName']?.toString().trim() ?? '')
+              : (data['senderName']?.toString().trim() ??
+                  '');
+          final peerUsername = isSentByMe
+              ? (data['peerUsername']?.toString().trim() ??
+                  '')
+              : (data['senderUsername']
+                      ?.toString()
+                      .trim() ??
+                  '');
+
+          final displayName = peerName.isNotEmpty
+              ? peerName
+              : (peerUsername.isNotEmpty
+                  ? peerUsername
+                  : 'Pengguna SOLEA');
+          final subtitle = peerUsername.isNotEmpty
+              ? '@$peerUsername · Pesan pribadi'
+              : 'Pesan pribadi';
+          final lastMessage =
+              data['text']?.toString().trim() ?? '';
+
+          latestByRoom[roomId] = PeerUserContact(
+            id: roomId,
+            peerUid: peerUid,
+            name: displayName,
+            username:
+                peerUsername.isEmpty ? null : peerUsername,
+            subtitle: subtitle,
+            avatarUrl: '',
+            isGroup: false,
+            lastMessage: lastMessage,
+            lastMessageAtMs:
+                createdAtMs > 0 ? createdAtMs : null,
+          );
+        }
+
+        for (final roomId in latestByRoom.keys) {
+          final isCurrentlyViewing =
+              activeChannel == SoleaChatChannel.user &&
+                  _activeUserRoomId == roomId;
+          if (isCurrentlyViewing) {
+            _roomUnreadMap[roomId] = 0;
+            _directRoomLastReadMs[roomId] =
+                DateTime.now().millisecondsSinceEpoch;
+            _saveDirectLastReadLocal();
+          } else {
+            _roomUnreadMap[roomId] =
+                unreadByRoom[roomId] ?? 0;
+          }
+        }
+
+        final loaded = latestByRoom.values.toList();
+
+        // Pertahankan room DM lokal yang baru dibuka sebelum pesan pertama dikirim
+        if (isDirectRoomId(_activeUserRoomId) &&
+            !latestByRoom.containsKey(_activeUserRoomId)) {
+          final draft = existingById[_activeUserRoomId];
+          if (draft != null) {
+            loaded.add(draft);
+          }
+        }
+
+        loaded.sort(
+          (a, b) => (b.lastMessageAtMs ?? 0)
+              .compareTo(a.lastMessageAtMs ?? 0),
+        );
+
+        _directContacts
+          ..clear()
+          ..addAll(loaded);
+        _directChatsError = null;
+        notifyListeners();
+      },
+      onError: (_) {
+        _directChatsError =
+            'Gagal memuat daftar pesan pribadi. Periksa koneksi internet dan status verifikasi email.';
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> _markDirectRoomRead(String roomId) async {
+    if (!isDirectRoomId(roomId)) return;
+    _directRoomLastReadMs[roomId] =
+        DateTime.now().millisecondsSinceEpoch;
+    _roomUnreadMap[roomId] = 0;
+    await _saveDirectLastReadLocal();
+  }
+
   void _subscribeUserRoomFirestore(String roomId) {
     _userRoomSub?.cancel();
+
     _userRoomSub = FirebaseFirestore.instance
         .collection('communityChatRooms')
         .doc(roomId)
@@ -749,17 +2092,291 @@ class ChatController extends ChangeNotifier {
         .snapshots()
         .listen(
       (snapshot) {
-        if (snapshot.docs.isEmpty) return;
         final loaded = snapshot.docs
             .map(_messageFromFirestoreDoc)
             .toList();
         _userRoomMessages[roomId] = loaded;
+        if (isDirectRoomId(roomId) &&
+            activeChannel == SoleaChatChannel.user &&
+            _activeUserRoomId == roomId) {
+          _markDirectRoomRead(roomId);
+        }
         notifyListeners();
       },
       onError: (_) {
-        // Fallback ke room lokal jika belum dikonfigurasi di Firestore Rules
+        // Fallback ke state lokal jika offline
       },
     );
+  }
+
+  /// Mencari pengguna SOLEA asli dari Firestore (`usernames`, dan `users` untuk Admin) untuk mulai DM 1-on-1.
+  Future<List<PeerUserContact>> searchUsersForDm(
+    String rawQuery,
+  ) async {
+    final current = AuthController.firebaseUser;
+    if (current == null) {
+      throw StateError('Silakan login terlebih dahulu.');
+    }
+
+    final cleaned = rawQuery.trim().replaceFirst(
+      RegExp(r'^@+'),
+      '',
+    );
+    final queryLower = cleaned.toLowerCase();
+
+    final byUid = <String, PeerUserContact>{};
+    var anyReadSucceeded = false;
+
+    // 1. Admin boleh membaca koleksi `users` untuk melengkapi nama lengkap
+    if (isCurrentUserAdmin) {
+      try {
+        final usersSnap = await FirebaseFirestore.instance
+            .collection('users')
+            .limit(50)
+            .get();
+        anyReadSucceeded = true;
+        for (final doc in usersSnap.docs) {
+          final data = doc.data();
+          final uid =
+              (data['uid']?.toString().trim().isNotEmpty ??
+                      false)
+                  ? data['uid'].toString().trim()
+                  : doc.id;
+          if (uid.isEmpty || uid == current.uid) continue;
+
+          final name = data['name']?.toString().trim() ?? '';
+          final username =
+              data['username']?.toString().trim() ?? '';
+          final usernameLower =
+              (data['usernameLower']?.toString().trim() ??
+                      username)
+                  .toLowerCase();
+
+          if (queryLower.isNotEmpty &&
+              !name.toLowerCase().contains(queryLower) &&
+              !usernameLower.contains(queryLower)) {
+            continue;
+          }
+
+          final displayName = name.isNotEmpty
+              ? name
+              : (username.isNotEmpty
+                  ? username
+                  : 'Pengguna SOLEA');
+          final roomId =
+              buildDirectRoomId(current.uid, uid);
+
+          byUid[uid] = PeerUserContact(
+            id: roomId,
+            peerUid: uid,
+            name: displayName,
+            username: username.isEmpty ? null : username,
+            subtitle: username.isNotEmpty
+                ? '@$username'
+                : 'Pengguna SOLEA',
+            avatarUrl: '',
+            isGroup: false,
+          );
+        }
+      } catch (_) {}
+    }
+
+    // 2. Koleksi `usernames` (diizinkan baca publik di Firestore Rules)
+    if (queryLower.isNotEmpty) {
+      try {
+        final exactDoc = await FirebaseFirestore.instance
+            .collection('usernames')
+            .doc(queryLower)
+            .get();
+        anyReadSucceeded = true;
+        if (exactDoc.exists) {
+          final data = exactDoc.data();
+          final uid = data?['uid']?.toString().trim() ?? '';
+          final username =
+              data?['username']?.toString().trim() ??
+                  exactDoc.id;
+          if (uid.isNotEmpty &&
+              uid != current.uid &&
+              !byUid.containsKey(uid)) {
+            final roomId =
+                buildDirectRoomId(current.uid, uid);
+            byUid[uid] = PeerUserContact(
+              id: roomId,
+              peerUid: uid,
+              name: username,
+              username: username,
+              subtitle: '@$username',
+              avatarUrl: '',
+              isGroup: false,
+            );
+          }
+        }
+      } catch (_) {}
+
+      try {
+        final prefixSnap = await FirebaseFirestore.instance
+            .collection('usernames')
+            .orderBy('usernameLower')
+            .startAt([queryLower])
+            .endAt(['$queryLower\uf8ff'])
+            .limit(20)
+            .get();
+        anyReadSucceeded = true;
+        for (final doc in prefixSnap.docs) {
+          final data = doc.data();
+          final uid = data['uid']?.toString().trim() ?? '';
+          final username =
+              data['username']?.toString().trim() ?? doc.id;
+          if (uid.isEmpty ||
+              uid == current.uid ||
+              byUid.containsKey(uid)) {
+            continue;
+          }
+          final roomId =
+              buildDirectRoomId(current.uid, uid);
+          byUid[uid] = PeerUserContact(
+            id: roomId,
+            peerUid: uid,
+            name: username,
+            username: username,
+            subtitle: '@$username',
+            avatarUrl: '',
+            isGroup: false,
+          );
+        }
+      } catch (_) {}
+    } else {
+      try {
+        final listSnap = await FirebaseFirestore.instance
+            .collection('usernames')
+            .limit(30)
+            .get();
+        anyReadSucceeded = true;
+        for (final doc in listSnap.docs) {
+          final data = doc.data();
+          final uid = data['uid']?.toString().trim() ?? '';
+          final username =
+              data['username']?.toString().trim() ?? doc.id;
+          if (uid.isEmpty ||
+              uid == current.uid ||
+              byUid.containsKey(uid)) {
+            continue;
+          }
+          final roomId =
+              buildDirectRoomId(current.uid, uid);
+          byUid[uid] = PeerUserContact(
+            id: roomId,
+            peerUid: uid,
+            name: username,
+            username: username,
+            subtitle: '@$username',
+            avatarUrl: '',
+            isGroup: false,
+          );
+        }
+      } catch (_) {}
+    }
+
+    if (!anyReadSucceeded) {
+      throw StateError(
+        'Gagal memuat daftar pengguna. Periksa koneksi internetmu.',
+      );
+    }
+
+    final results = byUid.values.toList()
+      ..sort(
+        (a, b) => a.name
+            .toLowerCase()
+            .compareTo(b.name.toLowerCase()),
+      );
+    return results;
+  }
+
+  /// Membuka atau membuat ruang DM 1-on-1 dengan pengguna asli tertentu.
+  Future<String?> startDirectChatWith({
+    required String targetUid,
+    required String targetName,
+    String? targetUsername,
+    String? targetAvatarUrl,
+  }) async {
+    _lastDirectChatNotice = null;
+    final current = AuthController.firebaseUser;
+    if (current == null) {
+      _lastDirectChatNotice =
+          'Silakan login terlebih dahulu.';
+      return null;
+    }
+
+    final cleanTargetUid = targetUid.trim();
+    if (cleanTargetUid.isEmpty ||
+        cleanTargetUid == current.uid ||
+        cleanTargetUid == 'solea_bot' ||
+        cleanTargetUid == 'solea_admin') {
+      return null;
+    }
+
+    // Aturan pertemanan: DM pribadi hanya bisa dimulai jika sudah berteman
+    if (!isFriend(cleanTargetUid)) {
+      _lastDirectChatNotice =
+          'Tambahkan sebagai teman di komunitas terlebih dahulu untuk memulai pesan pribadi.';
+      notifyListeners();
+      return null;
+    }
+
+    // Hormati pengaturan privasi DM milik target (`users/{targetUid}/chatSettings/privacy`)
+    try {
+      final privacyDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(cleanTargetUid)
+          .collection('chatSettings')
+          .doc('privacy')
+          .get();
+      final dmAllow =
+          privacyDoc.data()?['dmAllow']?.toString();
+      if (dmAllow == 'none') {
+        _lastDirectChatNotice =
+            'Pengguna ini menonaktifkan pesan pribadi (DM).';
+        notifyListeners();
+        return null;
+      }
+    } catch (_) {}
+
+    final roomId =
+        buildDirectRoomId(current.uid, cleanTargetUid);
+    final cleanTargetName = targetName.trim().isNotEmpty
+        ? targetName.trim()
+        : (targetUsername?.trim().isNotEmpty == true
+            ? targetUsername!.trim()
+            : 'Pengguna SOLEA');
+    final cleanTargetUsername = targetUsername?.trim() ?? '';
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final existingIdx =
+        _directContacts.indexWhere((c) => c.id == roomId);
+    if (existingIdx == -1) {
+      _directContacts.insert(
+        0,
+        PeerUserContact(
+          id: roomId,
+          peerUid: cleanTargetUid,
+          name: cleanTargetName,
+          username: cleanTargetUsername.isEmpty
+              ? null
+              : cleanTargetUsername,
+          subtitle: cleanTargetUsername.isNotEmpty
+              ? '@$cleanTargetUsername · Pesan pribadi'
+              : 'Pesan pribadi',
+          avatarUrl: targetAvatarUrl ?? '',
+          isGroup: false,
+          lastMessageAtMs: now,
+        ),
+      );
+    }
+
+    _userRoomMessages.putIfAbsent(roomId, () => []);
+    selectConversation(roomId);
+
+    return roomId;
   }
 
   types.Message _messageFromFirestoreDoc(
@@ -1262,16 +2879,96 @@ $catalog
     return 'Terima kasih Kak atas pesannya! Admin SOLEA sudah menerima pesan Kakak: "$userText". Ada lagi detail pesanan atau nomor sepatu yang bisa Admin bantu cek?';
   }
 
-  // 3. LOGIKA CHAT USER (KOMUNITAS & ANTAR PENGGUNA)
+  // 3. LOGIKA CHAT USER (KOMUNITAS & DM PRIBADI 1-ON-1)
+
+  Future<void> _notifyDirectChatInboxes({
+    required String roomId,
+    required String lastMessage,
+    required int timestampMs,
+  }) async {
+    final current = AuthController.firebaseUser;
+    if (current == null || !isDirectRoomId(roomId)) return;
+
+    final contact = findPeerContact(roomId);
+    final peerUid = contact?.peerUid;
+    if (peerUid == null || peerUid.isEmpty) return;
+
+    final myName = (AuthController.currentName ??
+            current.displayName ??
+            'Member SOLEA')
+        .trim();
+    final myUsername =
+        (AuthController.currentUsername ?? '').trim();
+    final safePreview = lastMessage.trim().isEmpty
+        ? 'Pesan baru'
+        : (lastMessage.trim().length > 200
+            ? lastMessage.trim().substring(0, 200)
+            : lastMessage.trim());
+
+    final pingPayload = <String, dynamic>{
+      'authorId': current.uid,
+      'authorFirstName': currentUser.firstName ?? 'Member',
+      'authorLastName': currentUser.lastName ?? '',
+      'text': safePreview,
+      'type': 'dm_ping',
+      'roomId': roomId,
+      'senderUid': current.uid,
+      'senderName': myName,
+      'senderUsername': myUsername,
+      'peerUid': peerUid,
+      'peerName': contact!.name,
+      'peerUsername': contact.username ?? '',
+      'createdAtMs': timestampMs,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    try {
+      await Future.wait([
+        FirebaseFirestore.instance
+            .collection('communityChatRooms')
+            .doc(_dmInboxRoomId(peerUid))
+            .collection('messages')
+            .add(pingPayload),
+        FirebaseFirestore.instance
+            .collection('communityChatRooms')
+            .doc(_dmInboxRoomId(current.uid))
+            .collection('messages')
+            .add(pingPayload),
+      ]);
+    } catch (_) {}
+  }
 
   Future<void> sendUserChannelMessage(
     String rawText,
   ) async {
-    final text = rawText.trim();
-    if (text.isEmpty) return;
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) return;
+    final text = trimmed.length > 2000
+        ? trimmed.substring(0, 2000)
+        : trimmed;
 
     final roomId = _activeUserRoomId;
-    final sender = currentUser;
+    final isAnnouncement = isAnnouncementRoomId(roomId);
+    if (isAnnouncement && !isCurrentUserAdmin) {
+      return;
+    }
+
+    final isDirect = isDirectRoomId(roomId);
+    final peerUid = peerUidForConversation(roomId);
+    if (isDirect &&
+        peerUid != null &&
+        (isUserBlocked(peerUid) || !isFriend(peerUid))) {
+      return;
+    }
+
+    final sender = isAnnouncement
+        ? types.User(
+            id: currentUser.id,
+            firstName: 'Admin',
+            lastName: 'SOLEA',
+            imageUrl: adminUser.imageUrl,
+          )
+        : currentUser;
     final now = DateTime.now().millisecondsSinceEpoch;
 
     final msg = types.TextMessage(
@@ -1284,111 +2981,83 @@ $catalog
     final roomList =
         _userRoomMessages.putIfAbsent(roomId, () => []);
     roomList.insert(0, msg);
+
+    if (isDirect) {
+      final idx =
+          _directContacts.indexWhere((c) => c.id == roomId);
+      if (idx != -1) {
+        final old = _directContacts[idx];
+        _directContacts[idx] = PeerUserContact(
+          id: old.id,
+          peerUid: old.peerUid,
+          name: old.name,
+          username: old.username,
+          subtitle: old.subtitle,
+          avatarUrl: old.avatarUrl,
+          isGroup: false,
+          lastMessage: text,
+          lastMessageAtMs: now,
+        );
+      }
+      _directRoomLastReadMs[roomId] = now;
+      _saveDirectLastReadLocal();
+    } else if (isCommunityGroupRoomId(roomId) &&
+        !isJoinedCommunity(roomId)) {
+      joinCommunity(roomId);
+    }
+
     notifyListeners();
 
-    // Sinkronkan ke Firestore agar multi-user / multi-platform bisa chat real-time
+    final payload = <String, dynamic>{
+      'authorId': sender.id,
+      'authorFirstName': sender.firstName ?? 'Member',
+      'authorLastName': sender.lastName ?? '',
+      'authorAvatar': sender.imageUrl,
+      if (isAnnouncement) 'isAdminAnnouncement': true,
+      'text': text,
+      'type': 'text',
+      'createdAtMs': now,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    // Sinkronkan ke Firestore menggunakan koleksi communityChatRooms yang sudah diizinkan Rules
     try {
       await FirebaseFirestore.instance
           .collection('communityChatRooms')
           .doc(roomId)
           .collection('messages')
-          .add({
-        'authorId': sender.id,
-        'authorFirstName': sender.firstName ?? 'Member',
-        'authorLastName': sender.lastName ?? '',
-        'authorAvatar': sender.imageUrl,
-        'text': text,
-        'type': 'text',
-        'createdAtMs': now,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } catch (_) {
-      // Tetap berjalan secara lokal jika Firestore offline/dibatasi
-    }
-
-    // Simulasikan balasan teman komunitas agar interaktif saat dicoba sendiri
-    _isPeerTyping = true;
-    notifyListeners();
-
-    Future<void>.delayed(
-      const Duration(milliseconds: 950),
-      () {
-        final peer = _pickResponderForRoom(roomId);
-        final replyText =
-            _buildPeerReply(roomId, peer.firstName ?? 'Bro', text);
-        final replyMsg = types.TextMessage(
-          id: _newId(),
-          author: peer,
-          createdAt: DateTime.now().millisecondsSinceEpoch,
-          text: replyText,
+          .add(payload);
+      if (isDirect) {
+        await _notifyDirectChatInboxes(
+          roomId: roomId,
+          lastMessage: text,
+          timestampMs: now,
         );
-
-        final list =
-            _userRoomMessages.putIfAbsent(roomId, () => []);
-        list.insert(0, replyMsg);
-        if (activeChannel != SoleaChatChannel.user ||
-            _activeUserRoomId != roomId) {
-          _roomUnreadMap[roomId] =
-              (_roomUnreadMap[roomId] ?? 0) + 1;
-        }
-        _isPeerTyping = false;
-        notifyListeners();
-      },
-    );
+      }
+    } catch (_) {
+      // Tetap tampil secara lokal jika offline
+    }
   }
 
-  types.User _pickResponderForRoom(String roomId) {
-    final contact = peerContacts.firstWhere(
-      (c) => c.id == roomId,
-      orElse: () => peerContacts[1],
-    );
+  /// Khusus Admin: mengirim pengumuman resmi ke ruang pengumuman suatu komunitas.
+  Future<bool> sendCommunityAnnouncement({
+    required String communityId,
+    required String rawText,
+  }) async {
+    if (!isCurrentUserAdmin) return false;
+    final community = communityForRoomId(communityId);
+    final trimmed = rawText.trim();
+    if (community == null || trimmed.isEmpty) return false;
 
-    if (!contact.isGroup) {
-      final parts = contact.name.split(' ');
-      return types.User(
-        id: contact.id,
-        firstName: parts.first,
-        lastName:
-            parts.length > 1 ? parts.sublist(1).join(' ') : '',
-        imageUrl: contact.avatarUrl,
-      );
-    }
-
-    // Jika di grup komunitas, pilih salah satu anggota komunitas
-    final communityPeers = peerContacts
-        .where((c) => !c.isGroup)
-        .toList();
-    final chosen = communityPeers[
-        DateTime.now().second % communityPeers.length];
-    final parts = chosen.name.split(' ');
-    return types.User(
-      id: chosen.id,
-      firstName: parts.first,
-      lastName:
-          parts.length > 1 ? parts.sublist(1).join(' ') : '',
-      imageUrl: chosen.avatarUrl,
-    );
-  }
-
-  String _buildPeerReply(
-    String roomId,
-    String peerName,
-    String userText,
-  ) {
-    final lower = userText.toLowerCase();
-    if (lower.contains('running') ||
-        lower.contains('lari')) {
-      return 'Kalau buat lari sih aku paling rekomen Air Runner Pro di SOLEA, ringan banget dipakai 5K–10K!';
-    }
-    if (lower.contains('basket') ||
-        lower.contains('court')) {
-      return 'Court Vision wajib dicoba sih, ankle support-nya enak banget buat main indoor.';
-    }
-    if (lower.contains('ukuran') ||
-        lower.contains('size')) {
-      return 'Sepatu di SOLEA rata-rata true-to-size kok! Aku biasa pakai size 42 pas banget di kaki.';
-    }
-    return 'Mantap! Setuju banget soal "$userText". Koleksi terbaru SOLEA minggu ini emang keren-keren 🔥';
+    final prevRoom = _activeUserRoomId;
+    final prevChannel = _activeChannel;
+    _activeUserRoomId = community.announcementRoomId;
+    _activeChannel = SoleaChatChannel.user;
+    await sendUserChannelMessage(trimmed);
+    _activeUserRoomId = prevRoom;
+    _activeChannel = prevChannel;
+    notifyListeners();
+    return true;
   }
 
   // BAGIKAN PRODUK KE DALAM RUANG CHAT
@@ -1402,6 +3071,8 @@ $catalog
         ? adminUser
         : currentUser;
     final now = DateTime.now().millisecondsSinceEpoch;
+    final productText =
+        '👟 **${product.name}** (${product.category})\nHarga: ${formatRupiah(product.price)} · ⭐ ${product.rating}';
 
     final imgMsg = types.ImageMessage(
       id: '${_newId()}_prod_img',
@@ -1416,8 +3087,7 @@ $catalog
       id: '${_newId()}_prod_txt',
       author: sender,
       createdAt: now + 1,
-      text:
-          '👟 **${product.name}** (${product.category})\nHarga: ${formatRupiah(product.price)} · ⭐ ${product.rating}',
+      text: productText,
     );
 
     switch (channel) {
@@ -1436,14 +3106,69 @@ $catalog
         );
         break;
       case SoleaChatChannel.user:
+        final roomId = _activeUserRoomId;
         final roomList = _userRoomMessages.putIfAbsent(
-          _activeUserRoomId,
+          roomId,
           () => [],
         );
         roomList.insert(0, imgMsg);
         roomList.insert(0, textMsg);
         notifyListeners();
+        _persistSharedProductToUserRoom(
+          roomId: roomId,
+          sender: sender,
+          product: product,
+          productText: productText,
+          now: now,
+        );
         break;
     }
+  }
+
+  Future<void> _persistSharedProductToUserRoom({
+    required String roomId,
+    required types.User sender,
+    required Product product,
+    required String productText,
+    required int now,
+  }) async {
+    final isDirect = isDirectRoomId(roomId);
+    final messagesRef = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(roomId)
+        .collection('messages');
+
+    try {
+      await messagesRef.add({
+        'authorId': sender.id,
+        'authorFirstName': sender.firstName ?? 'Member',
+        'authorLastName': sender.lastName ?? '',
+        'authorAvatar': sender.imageUrl,
+        'type': 'image',
+        'text': '📷 ${product.name}',
+        'name': product.name,
+        'size': 2048,
+        'uri': product.imageUrl,
+        'createdAtMs': now,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      await messagesRef.add({
+        'authorId': sender.id,
+        'authorFirstName': sender.firstName ?? 'Member',
+        'authorLastName': sender.lastName ?? '',
+        'authorAvatar': sender.imageUrl,
+        'type': 'text',
+        'text': productText,
+        'createdAtMs': now + 1,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (isDirect) {
+        await _notifyDirectChatInboxes(
+          roomId: roomId,
+          lastMessage: '👟 ${product.name}',
+          timestampMs: now + 1,
+        );
+      }
+    } catch (_) {}
   }
 }

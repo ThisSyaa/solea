@@ -1,8 +1,35 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:math' show Random;
 import 'package:flutter/foundation.dart';
+
+class UserAddress {
+  final String id;
+  final String title;
+  final String info;
+  final String name;
+  final String phone;
+  final String address;
+  final bool isPrimary;
+  final DateTime? createdAt;
+  final double? latitude;
+  final double? longitude;
+
+  const UserAddress({
+    required this.id,
+    required this.title,
+    required this.info,
+    required this.name,
+    required this.phone,
+    required this.address,
+    required this.isPrimary,
+    this.createdAt,
+    this.latitude,
+    this.longitude,
+  });
+}
 
 class AuthController {
   static final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -603,11 +630,214 @@ class AuthController {
     }
   }
 
+  static String _localAddressesKey(String uid) => 'solea_addresses_$uid';
+
+  static Map<String, dynamic> _addressToMap(UserAddress item) => {
+        'id': item.id,
+        'title': item.title,
+        'info': item.info,
+        'name': item.name,
+        'phone': item.phone,
+        'address': item.address,
+        'isPrimary': item.isPrimary,
+        'createdAtMs':
+            (item.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+        if (item.latitude != null) 'latitude': item.latitude,
+        if (item.longitude != null) 'longitude': item.longitude,
+      };
+
+  static double? _toNullableDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '');
+  }
+
+  static UserAddress? _addressFromMap(Map<dynamic, dynamic> raw) {
+    final name = raw['name']?.toString() ?? '';
+    final phone = raw['phone']?.toString() ?? '';
+    final address = raw['address']?.toString() ?? '';
+    if (name.trim().isEmpty && address.trim().isEmpty) return null;
+
+    final id = raw['id']?.toString().trim() ?? '';
+    final rawTitle = raw['title']?.toString().trim() ?? '';
+    final hasInfo = raw.containsKey('info');
+    final rawInfo = raw['info']?.toString().trim() ?? '';
+    final isPrimary = raw['isPrimary'] == true;
+
+    DateTime? createdAt;
+    final rawCreatedAtMs = raw['createdAtMs'];
+    if (rawCreatedAtMs is int) {
+      createdAt = DateTime.fromMillisecondsSinceEpoch(rawCreatedAtMs);
+    } else if (rawCreatedAtMs is num) {
+      createdAt = DateTime.fromMillisecondsSinceEpoch(rawCreatedAtMs.toInt());
+    }
+
+    return UserAddress(
+      id: id.isEmpty ? 'primary' : id,
+      title: rawTitle.isEmpty ? 'Alamat pengiriman' : rawTitle,
+      info: hasInfo
+          ? rawInfo
+          : (isPrimary ? 'Alamat utama akun kamu' : ''),
+      name: name,
+      phone: phone,
+      address: address,
+      isPrimary: isPrimary,
+      createdAt: createdAt,
+      latitude: _toNullableDouble(raw['latitude']),
+      longitude: _toNullableDouble(raw['longitude']),
+    );
+  }
+
+  static List<UserAddress> _normalizeAddressList(List<UserAddress> input) {
+    if (input.isEmpty) return <UserAddress>[];
+
+    final list = List<UserAddress>.from(input);
+    list.sort((a, b) {
+      if (a.isPrimary != b.isPrimary) {
+        return a.isPrimary ? -1 : 1;
+      }
+      final aTime = a.createdAt?.millisecondsSinceEpoch ?? 0;
+      final bTime = b.createdAt?.millisecondsSinceEpoch ?? 0;
+      return bTime.compareTo(aTime);
+    });
+
+    if (!list.any((item) => item.isPrimary)) {
+      final first = list.first;
+      list[0] = UserAddress(
+        id: first.id,
+        title: first.title,
+        info: first.info,
+        name: first.name,
+        phone: first.phone,
+        address: first.address,
+        isPrimary: true,
+        createdAt: first.createdAt,
+        latitude: first.latitude,
+        longitude: first.longitude,
+      );
+    }
+
+    return list;
+  }
+
+  static Future<List<UserAddress>> _loadLocalAddresses(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localAddressesKey(uid));
+      if (raw == null || raw.isEmpty) return <UserAddress>[];
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <UserAddress>[];
+
+      final list = <UserAddress>[];
+      for (final item in decoded) {
+        if (item is Map) {
+          final parsed = _addressFromMap(item);
+          if (parsed != null) list.add(parsed);
+        }
+      }
+      return _normalizeAddressList(list);
+    } catch (_) {
+      return <UserAddress>[];
+    }
+  }
+
+  static Future<void> _saveLocalAddresses(
+    String uid,
+    List<UserAddress> addresses,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (addresses.isEmpty) {
+        await prefs.remove(_localAddressesKey(uid));
+      } else {
+        final encoded = jsonEncode(
+          addresses.map(_addressToMap).toList(),
+        );
+        await prefs.setString(_localAddressesKey(uid), encoded);
+      }
+    } catch (_) {}
+  }
+
+  static Future<String?> _persistAddressesToFirestore({
+    required String uid,
+    required List<UserAddress> addresses,
+  }) async {
+    final normalized = _normalizeAddressList(addresses);
+    final addressRef = _db
+        .collection('users')
+        .doc(uid)
+        .collection('addresses')
+        .doc('primary');
+
+    if (normalized.isEmpty) {
+      try {
+        await addressRef.delete();
+        await _saveLocalAddresses(uid, const <UserAddress>[]);
+        return null;
+      } on FirebaseException catch (e) {
+        if (e.code == 'not-found') {
+          await _saveLocalAddresses(uid, const <UserAddress>[]);
+          return null;
+        }
+        if (e.code == 'permission-denied') {
+          return 'Alamat utama tidak dapat dihapus karena aturan Firestore. Gunakan Edit alamat untuk mengubahnya.';
+        }
+        return 'Gagal menghapus alamat (${e.code}).';
+      }
+    }
+
+    final primary = normalized.first;
+    final snapshot = await addressRef.get();
+
+    final baseData = <String, dynamic>{
+      'uid': uid,
+      'name': primary.name,
+      'phone': primary.phone,
+      'address': primary.address,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    if (!snapshot.exists) {
+      baseData['createdAt'] = FieldValue.serverTimestamp();
+    }
+
+    final fullData = <String, dynamic>{
+      ...baseData,
+      'title': primary.title,
+      'info': primary.info,
+      'items': normalized.map(_addressToMap).toList(),
+    };
+
+    try {
+      await addressRef.set(fullData, SetOptions(merge: true));
+      await _saveLocalAddresses(uid, normalized);
+      return null;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        // Fallback jika Firestore Rules hanya mengizinkan field dasar
+        // (uid, name, phone, address, createdAt, updatedAt) pada doc primary.
+        try {
+          await addressRef.set(baseData, SetOptions(merge: true));
+          await _saveLocalAddresses(uid, normalized);
+          return null;
+        } on FirebaseException catch (inner) {
+          if (inner.code == 'permission-denied') {
+            return 'Akses alamat ditolak Firestore Rules. Periksa aturan akses alamat.';
+          }
+          return 'Gagal menyimpan alamat (${inner.code}).';
+        }
+      }
+      return 'Gagal menyimpan alamat (${e.code}).';
+    } catch (_) {
+      return 'Terjadi kesalahan saat menyimpan alamat.';
+    }
+  }
+
   // =========================================================
-  // MEMUAT ALAMAT DARI FIRESTORE
+  // MEMUAT DAFTAR ALAMAT DARI FIRESTORE
   // =========================================================
 
-  static Future<Map<String, String>?> loadFirebaseAddress() async {
+  static Future<List<UserAddress>> loadFirebaseAddresses() async {
     final user = _auth.currentUser;
 
     if (user == null) {
@@ -625,16 +855,86 @@ class AuthController {
         .doc('primary')
         .get();
 
-    if (!snapshot.exists) return null;
+    final localList = await _loadLocalAddresses(user.uid);
+
+    if (!snapshot.exists) {
+      return localList;
+    }
 
     final data = snapshot.data();
+    if (data == null) {
+      return localList;
+    }
 
-    if (data == null) return null;
+    // 1. Jika dokumen Firestore sudah menyimpan daftar items, gunakan itu.
+    final rawItems = data['items'];
+    if (rawItems is List && rawItems.isNotEmpty) {
+      final parsed = <UserAddress>[];
+      for (final raw in rawItems) {
+        if (raw is Map) {
+          final item = _addressFromMap(raw);
+          if (item != null) parsed.add(item);
+        }
+      }
+      if (parsed.isNotEmpty) {
+        final normalized = _normalizeAddressList(parsed);
+        await _saveLocalAddresses(user.uid, normalized);
+        return normalized;
+      }
+    }
+
+    // 2. Jika ada daftar tersimpan lokal (saat rules membatasi field Firestore),
+    // gunakan daftar lokal yang sinkron dengan primary doc.
+    if (localList.isNotEmpty) {
+      return localList;
+    }
+
+    // 3. Fallback ke data alamat tunggal lama pada doc primary.
+    final rawTitle = data['title']?.toString().trim() ?? '';
+    final hasInfo = data.containsKey('info');
+    final rawInfo = data['info']?.toString().trim() ?? '';
+    final rawCreatedAt = data['createdAt'];
+    DateTime? createdAt;
+    if (rawCreatedAt is Timestamp) {
+      createdAt = rawCreatedAt.toDate();
+    } else if (rawCreatedAt is DateTime) {
+      createdAt = rawCreatedAt;
+    }
+
+    return [
+      UserAddress(
+        id: 'primary',
+        title: rawTitle.isEmpty ? 'Alamat pengiriman' : rawTitle,
+        info: hasInfo ? rawInfo : 'Alamat utama akun kamu',
+        name: data['name']?.toString() ?? '',
+        phone: data['phone']?.toString() ?? '',
+        address: data['address']?.toString() ?? '',
+        isPrimary: true,
+        createdAt: createdAt,
+        latitude: _toNullableDouble(data['latitude']),
+        longitude: _toNullableDouble(data['longitude']),
+      ),
+    ];
+  }
+
+  // =========================================================
+  // MEMUAT ALAMAT UTAMA DARI FIRESTORE
+  // =========================================================
+
+  static Future<Map<String, String>?> loadFirebaseAddress() async {
+    final addresses = await loadFirebaseAddresses();
+
+    if (addresses.isEmpty) return null;
+
+    final primary = addresses.first;
 
     return {
-      'name': data['name']?.toString() ?? '',
-      'phone': data['phone']?.toString() ?? '',
-      'address': data['address']?.toString() ?? '',
+      'id': primary.id,
+      'title': primary.title,
+      'info': primary.info,
+      'name': primary.name,
+      'phone': primary.phone,
+      'address': primary.address,
     };
   }
 
@@ -643,9 +943,15 @@ class AuthController {
   // =========================================================
 
   static Future<String?> saveFirebaseAddress({
+    String? id,
+    String title = 'Alamat pengiriman',
+    String info = '',
     required String name,
     required String phone,
     required String address,
+    bool isPrimary = false,
+    double? latitude,
+    double? longitude,
   }) async {
     final user = _auth.currentUser;
 
@@ -657,9 +963,15 @@ class AuthController {
       return 'Verifikasi email terlebih dahulu.';
     }
 
+    final cleanTitle = title.trim();
+    final cleanInfo = info.trim();
     final cleanName = name.trim();
     final cleanPhone = phone.trim();
     final cleanAddress = address.trim();
+
+    if (cleanTitle.length < 2) {
+      return 'Judul alamat minimal 2 karakter.';
+    }
 
     if (cleanName.length < 3) {
       return 'Nama penerima minimal 3 karakter.';
@@ -674,32 +986,63 @@ class AuthController {
     }
 
     try {
-      final addressRef = _db
-          .collection('users')
-          .doc(user.uid)
-          .collection('addresses')
-          .doc('primary');
+      final current = await loadFirebaseAddresses();
+      final isCreating = id == null || id.trim().isEmpty;
+      final isFirstAddress = current.isEmpty;
 
-      final snapshot = await addressRef.get();
+      final targetId = isCreating
+          ? (isFirstAddress
+              ? 'primary'
+              : 'addr_${DateTime.now().microsecondsSinceEpoch}')
+          : id;
 
-      final data = <String, dynamic>{
-        'uid': user.uid,
-        'name': cleanName,
-        'phone': cleanPhone,
-        'address': cleanAddress,
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
+      final existingIndex = current.indexWhere((item) => item.id == targetId);
+      final existingCreatedAt =
+          existingIndex != -1 ? current[existingIndex].createdAt : null;
+      final existingIsPrimary =
+          existingIndex != -1 && current[existingIndex].isPrimary;
 
-      if (!snapshot.exists) {
-        data['createdAt'] = FieldValue.serverTimestamp();
-      }
-
-      await addressRef.set(
-        data,
-        SetOptions(merge: true),
+      final otherHasPrimary = current.any(
+        (item) => item.id != targetId && item.isPrimary,
       );
 
-      return null;
+      final effectiveIsPrimary = isFirstAddress ||
+          isPrimary ||
+          (!otherHasPrimary && (isCreating ? false : existingIsPrimary));
+
+      final updatedList = <UserAddress>[
+        for (final item in current)
+          if (item.id != targetId)
+            UserAddress(
+              id: item.id,
+              title: item.title,
+              info: item.info,
+              name: item.name,
+              phone: item.phone,
+              address: item.address,
+              isPrimary: effectiveIsPrimary ? false : item.isPrimary,
+              createdAt: item.createdAt,
+              latitude: item.latitude,
+              longitude: item.longitude,
+            ),
+        UserAddress(
+          id: targetId,
+          title: cleanTitle,
+          info: cleanInfo,
+          name: cleanName,
+          phone: cleanPhone,
+          address: cleanAddress,
+          isPrimary: effectiveIsPrimary,
+          createdAt: existingCreatedAt ?? DateTime.now(),
+          latitude: latitude,
+          longitude: longitude,
+        ),
+      ];
+
+      return await _persistAddressesToFirestore(
+        uid: user.uid,
+        addresses: updatedList,
+      );
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied') {
         return 'Akses alamat ditolak Firestore Rules. Periksa aturan akses alamat.';
@@ -708,6 +1051,90 @@ class AuthController {
       return 'Gagal menyimpan alamat (${e.code}).';
     } catch (_) {
       return 'Terjadi kesalahan saat menyimpan alamat.';
+    }
+  }
+
+  // =========================================================
+  // MENGATUR ALAMAT UTAMA
+  // =========================================================
+
+  static Future<String?> setPrimaryFirebaseAddress(String id) async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      return 'Sesi login tidak ditemukan. Silakan login kembali.';
+    }
+
+    if (!AuthController.isVerified(user)) {
+      return 'Verifikasi email terlebih dahulu.';
+    }
+
+    try {
+      final current = await loadFirebaseAddresses();
+      if (current.isEmpty) return 'Alamat tidak ditemukan.';
+
+      final updatedList = [
+        for (final item in current)
+          UserAddress(
+            id: item.id,
+            title: item.title,
+            info: item.info,
+            name: item.name,
+            phone: item.phone,
+            address: item.address,
+            isPrimary: item.id == id,
+            createdAt: item.createdAt,
+            latitude: item.latitude,
+            longitude: item.longitude,
+          ),
+      ];
+
+      return await _persistAddressesToFirestore(
+        uid: user.uid,
+        addresses: updatedList,
+      );
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        return 'Akses alamat ditolak Firestore Rules. Periksa aturan akses alamat.';
+      }
+
+      return 'Gagal mengubah alamat utama (${e.code}).';
+    } catch (_) {
+      return 'Terjadi kesalahan saat mengubah alamat utama.';
+    }
+  }
+
+  // =========================================================
+  // MENGHAPUS ALAMAT DARI FIRESTORE
+  // =========================================================
+
+  static Future<String?> deleteFirebaseAddress(String id) async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      return 'Sesi login tidak ditemukan. Silakan login kembali.';
+    }
+
+    if (!AuthController.isVerified(user)) {
+      return 'Verifikasi email terlebih dahulu.';
+    }
+
+    try {
+      final current = await loadFirebaseAddresses();
+      final remaining = current.where((item) => item.id != id).toList();
+
+      return await _persistAddressesToFirestore(
+        uid: user.uid,
+        addresses: remaining,
+      );
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        return 'Akses alamat ditolak Firestore Rules. Periksa aturan akses alamat.';
+      }
+
+      return 'Gagal menghapus alamat (${e.code}).';
+    } catch (_) {
+      return 'Terjadi kesalahan saat menghapus alamat.';
     }
   }
 

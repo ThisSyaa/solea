@@ -2,15 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../controllers/auth_controller.dart';
+import '../../controllers/cart_controller.dart';
+import '../../controllers/chat_controller.dart';
+import '../../controllers/order_controller.dart';
+import '../../controllers/wishlist_controller.dart';
 import '../../core/app_routes.dart';
 import '../../core/app_theme.dart';
 import '../../core/breakpoints.dart';
 
-class ServicesPage extends StatelessWidget {
+class ServicesPage extends StatefulWidget {
   const ServicesPage({super.key});
 
-  void _openPage(BuildContext context, String routeName) {
-    Navigator.of(context).pushNamed(routeName);
+  @override
+  State<ServicesPage> createState() => _ServicesPageState();
+}
+
+class _ServicesPageState extends State<ServicesPage> {
+  int _jumlahAlamat = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    OrderController.instance.loadOrders();
+    CartController.instance.loadFromFirebase();
+    WishlistController.instance.loadFromFirebase();
+    _loadAddressCount();
+  }
+
+  Future<void> _loadAddressCount() async {
+    try {
+      final addresses = await AuthController.loadFirebaseAddresses();
+      if (!mounted) return;
+      setState(() {
+        _jumlahAlamat = addresses.length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _jumlahAlamat = 0;
+      });
+    }
+  }
+
+  Future<void> _openPage(BuildContext context, String routeName) async {
+    await Navigator.of(context).pushNamed(routeName);
+    if (!mounted) return;
+    if (routeName == AppRoutes.address || routeName == AppRoutes.cart) {
+      _loadAddressCount();
+    }
   }
 
   @override
@@ -22,77 +62,6 @@ class ServicesPage extends StatelessWidget {
         ? 2
         : 1;
     final padding = width < Bp.compact ? 18.0 : 30.0;
-    const jumlahPesanan = 0;
-    const jumlahAlamat = 0;
-    const jumlahMetodePembayaran = 0;
-    const jumlahKeranjang = 0;
-    const jumlahWishlist = 0;
-
-    final services = [
-      _ServiceData(
-        icon: Icons.receipt_long_outlined,
-        title: 'Pesanan Saya',
-        subtitle: 'Lihat riwayat & status pesanan.',
-        badge: jumlahPesanan,
-        badgeColor: const Color(0xFF32966C),
-        action: 'Lacak Paket',
-        onTap: () => _openPage(context, AppRoutes.orders),
-      ),
-      _ServiceData(
-        icon: Icons.location_on_outlined,
-        title: 'Alamat Pengiriman',
-        subtitle: 'Kelola alamat penerima pesanan.',
-        badge: jumlahAlamat,
-        badgeColor: const Color(0xFFE69A32),
-        action: 'Atur Alamat',
-        onTap: () => _openPage(context, AppRoutes.address),
-      ),
-      _ServiceData(
-        icon: Icons.credit_card_outlined,
-        title: 'Metode Pembayaran',
-        subtitle: 'Atur pilihan metode pembayaran.',
-        badge: jumlahMetodePembayaran,
-        badgeColor: const Color(0xFF3885B8),
-        action: 'Kelola Metode',
-        onTap: () => _openPage(context, AppRoutes.payment),
-      ),
-      _ServiceData(
-        icon: Icons.shopping_bag_outlined,
-        title: 'Keranjang',
-        subtitle: 'Periksa produk sebelum checkout.',
-        badge: jumlahKeranjang,
-        badgeColor: const Color(0xFFC34448),
-        action: 'Buka Keranjang',
-        onTap: () => _openPage(context, AppRoutes.cart),
-      ),
-      _ServiceData(
-        icon: Icons.favorite_border_rounded,
-        title: 'Wishlist',
-        subtitle: 'Lihat sepatu yang kamu simpan.',
-        badge: jumlahWishlist,
-        badgeColor: const Color(0xFFE995A5),
-        action: 'Buka Wishlist',
-        onTap: () => _openPage(context, AppRoutes.wishlist),
-      ),
-      _ServiceData(
-        icon: Icons.forum_outlined,
-        title: 'SOLEA Chat Hub',
-        subtitle: 'Chat Bot AI, Admin Support, dan Komunitas.',
-        badge: 0,
-        badgeColor: const Color(0xFF466F60),
-        action: 'Buka Chat',
-        onTap: () => _openPage(context, AppRoutes.chat),
-      ),
-      _ServiceData(
-        icon: Icons.help_outline_rounded,
-        title: 'Bantuan & FAQ',
-        subtitle: 'Temukan jawaban atas pertanyaanmu.',
-        badge: 0,
-        badgeColor: const Color(0xFF929292),
-        action: 'Tanya SOLEA',
-        onTap: () => _openPage(context, AppRoutes.faq),
-      ),
-    ];
 
     return Scaffold(
       backgroundColor: context.sand,
@@ -186,19 +155,107 @@ class ServicesPage extends StatelessWidget {
 
                 const SizedBox(height: 65),
 
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: services.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 20,
-                    mainAxisSpacing: 20,
-                    mainAxisExtent:
-                        (width < Bp.compact ? 190.0 : 212.0) * Bp.textK(context),
-                  ),
-                  itemBuilder: (context, index) {
-                    return _ServiceCard(data: services[index], index: index);
+                AnimatedBuilder(
+                  animation: Listenable.merge([
+                    OrderController.instance,
+                    CartController.instance,
+                    WishlistController.instance,
+                    ChatController.instance,
+                  ]),
+                  builder: (context, _) {
+                    final jumlahPesanan = OrderController.instance.orders.length;
+                    final jumlahAlamat = _jumlahAlamat;
+                    final jumlahKeranjang = CartController.instance.totalItems;
+                    final jumlahWishlist = WishlistController.instance.count;
+                    final jumlahChat =
+                        ChatController.instance
+                            .unreadCountForChannel(SoleaChatChannel.bot) +
+                        ChatController.instance
+                            .unreadCountForChannel(SoleaChatChannel.admin) +
+                        ChatController.instance
+                            .unreadCountForChannel(SoleaChatChannel.user);
+
+                    final services = [
+                      _ServiceData(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'Pesanan Saya',
+                        subtitle: 'Lihat riwayat & status pesanan.',
+                        badge: jumlahPesanan,
+                        badgeColor: const Color(0xFF32966C),
+                        action: 'Lacak Paket',
+                        onTap: () => _openPage(context, AppRoutes.orders),
+                      ),
+                      _ServiceData(
+                        icon: Icons.location_on_outlined,
+                        title: 'Alamat Pengiriman',
+                        subtitle: 'Kelola alamat penerima pesanan.',
+                        badge: jumlahAlamat,
+                        badgeColor: const Color(0xFFE69A32),
+                        action: 'Atur Alamat',
+                        onTap: () => _openPage(context, AppRoutes.address),
+                      ),
+                      _ServiceData(
+                        icon: Icons.credit_card_outlined,
+                        title: 'Metode Pembayaran',
+                        subtitle: 'Atur pilihan metode pembayaran.',
+                        action: 'Kelola Metode',
+                        onTap: () => _openPage(context, AppRoutes.payment),
+                      ),
+                      _ServiceData(
+                        icon: Icons.shopping_bag_outlined,
+                        title: 'Keranjang',
+                        subtitle: 'Periksa produk sebelum checkout.',
+                        badge: jumlahKeranjang,
+                        badgeColor: const Color(0xFFC34448),
+                        action: 'Buka Keranjang',
+                        onTap: () => _openPage(context, AppRoutes.cart),
+                      ),
+                      _ServiceData(
+                        icon: Icons.favorite_border_rounded,
+                        title: 'Wishlist',
+                        subtitle: 'Lihat sepatu yang kamu simpan.',
+                        badge: jumlahWishlist,
+                        badgeColor: const Color(0xFFE995A5),
+                        action: 'Buka Wishlist',
+                        onTap: () => _openPage(context, AppRoutes.wishlist),
+                      ),
+                      _ServiceData(
+                        icon: Icons.forum_outlined,
+                        title: 'SOLEA Chat Hub',
+                        subtitle: 'Chat Bot AI, Admin Support, dan Komunitas.',
+                        badge: jumlahChat,
+                        badgeColor: const Color(0xFF466F60),
+                        action: 'Buka Chat',
+                        onTap: () => _openPage(context, AppRoutes.chat),
+                      ),
+                      _ServiceData(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Bantuan & FAQ',
+                        subtitle: 'Temukan jawaban atas pertanyaanmu.',
+                        action: 'Tanya SOLEA',
+                        onTap: () => _openPage(context, AppRoutes.faq),
+                      ),
+                    ];
+
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: services.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 20,
+                        mainAxisSpacing: 20,
+                        mainAxisExtent:
+                            (width < Bp.compact ? 190.0 : 212.0) *
+                            Bp.textK(context),
+                      ),
+                      itemBuilder: (context, index) {
+                        return _ServiceCard(
+                          data: services[index],
+                          index: index,
+                        );
+                      },
+                    );
                   },
                 ),
               ],
@@ -214,8 +271,8 @@ class _ServiceData {
   final IconData icon;
   final String title;
   final String subtitle;
-  final int badge;
-  final Color badgeColor;
+  final int? badge;
+  final Color? badgeColor;
   final String action;
   final VoidCallback onTap;
 
@@ -223,8 +280,8 @@ class _ServiceData {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.badge,
-    required this.badgeColor,
+    this.badge,
+    this.badgeColor,
     required this.action,
     required this.onTap,
   });
@@ -259,28 +316,29 @@ class _ServiceCard extends StatelessWidget {
               ),
               child: Stack(
                 children: [
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: data.badgeColor,
-                        borderRadius: BorderRadius.circular(25),
-                      ),
-                      child: Text(
-                        '${data.badge}',
-                        style: GoogleFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                  if (data.badge != null)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: data.badgeColor,
+                          borderRadius: BorderRadius.circular(25),
+                        ),
+                        child: Text(
+                          '${data.badge}',
+                          style: GoogleFonts.poppins(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.only(top: 38),
                     child: Column(

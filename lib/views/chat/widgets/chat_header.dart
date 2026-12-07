@@ -8,10 +8,14 @@ import '../chat_theme.dart';
 class ChatListAppBar extends StatelessWidget
     implements PreferredSizeWidget {
   final VoidCallback onOpenPrivacySettings;
+  final VoidCallback? onStartNewDirectChat;
+  final int pendingFriendRequestsCount;
 
   const ChatListAppBar({
     super.key,
     required this.onOpenPrivacySettings,
+    this.onStartNewDirectChat,
+    this.pendingFriendRequestsCount = 0,
   });
 
   @override
@@ -61,6 +65,30 @@ class ChatListAppBar extends StatelessWidget
         ],
       ),
       actions: [
+        if (onStartNewDirectChat != null)
+          Semantics(
+            button: true,
+            label: 'Pertemanan dan pesan pribadi',
+            child: IconButton(
+              tooltip: pendingFriendRequestsCount > 0
+                  ? 'Pertemanan ($pendingFriendRequestsCount permintaan baru)'
+                  : 'Pertemanan & Pesan Pribadi',
+              constraints: const BoxConstraints(
+                minWidth: ChatLayoutTokens.minTapTarget,
+                minHeight: ChatLayoutTokens.minTapTarget,
+              ),
+              onPressed: onStartNewDirectChat,
+              icon: Badge(
+                isLabelVisible:
+                    pendingFriendRequestsCount > 0,
+                label: Text('$pendingFriendRequestsCount'),
+                child: Icon(
+                  Icons.people_outline_rounded,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
         Semantics(
           button: true,
           label: 'Pengaturan Privasi DM dan Daftar Blokir',
@@ -104,6 +132,8 @@ class ChatRoomHeader extends StatelessWidget {
   final VoidCallback onReportPeer;
   final VoidCallback onToggleBlockPeer;
   final VoidCallback onOpenPrivacySettings;
+  final VoidCallback? onOpenCommunityInfo;
+  final VoidCallback? onToggleAnnouncementRoom;
 
   const ChatRoomHeader({
     super.key,
@@ -116,6 +146,8 @@ class ChatRoomHeader extends StatelessWidget {
     required this.onReportPeer,
     required this.onToggleBlockPeer,
     required this.onOpenPrivacySettings,
+    this.onOpenCommunityInfo,
+    this.onToggleAnnouncementRoom,
   });
 
   IconData get _fallbackIcon {
@@ -126,6 +158,8 @@ class ChatRoomHeader extends StatelessWidget {
         return Icons.support_agent_rounded;
       case ChatKind.group:
         return Icons.groups_rounded;
+      case ChatKind.announcement:
+        return Icons.campaign_rounded;
       case ChatKind.direct:
         return Icons.person_outline_rounded;
     }
@@ -137,8 +171,11 @@ class ChatRoomHeader extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final status =
         config.statusText(controller, conversation.id);
+    final targetUid =
+        controller.peerUidForConversation(conversation.id) ??
+            conversation.id;
     final isBlocked = config.kind == ChatKind.direct &&
-        controller.isUserBlocked(conversation.id);
+        controller.isUserBlocked(targetUid);
     final hasAvatar = conversation.avatarUrl != null &&
         conversation.avatarUrl!.trim().isNotEmpty;
 
@@ -189,7 +226,11 @@ class ChatRoomHeader extends StatelessWidget {
               GestureDetector(
                 onTap: config.kind == ChatKind.direct
                     ? onOpenPeerProfile
-                    : null,
+                    : ((config.kind == ChatKind.group ||
+                                config.kind ==
+                                    ChatKind.announcement)
+                            ? onOpenCommunityInfo
+                            : null),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -239,7 +280,11 @@ class ChatRoomHeader extends StatelessWidget {
                 child: InkWell(
                   onTap: config.kind == ChatKind.direct
                       ? onOpenPeerProfile
-                      : null,
+                      : ((config.kind == ChatKind.group ||
+                                  config.kind ==
+                                      ChatKind.announcement)
+                              ? onOpenCommunityInfo
+                              : null),
                   borderRadius: BorderRadius.circular(8),
                   child: Column(
                     crossAxisAlignment:
@@ -336,6 +381,43 @@ class ChatRoomHeader extends StatelessWidget {
                 ),
               ],
 
+              // Aksi khusus Komunitas & Pengumuman: tombol Pengumuman/Grup & Info Komunitas
+              if ((config.kind == ChatKind.group ||
+                      config.kind == ChatKind.announcement) &&
+                  onToggleAnnouncementRoom != null)
+                IconButton(
+                  tooltip: config.kind == ChatKind.announcement
+                      ? 'Buka obrolan komunitas'
+                      : 'Buka pengumuman admin',
+                  constraints: const BoxConstraints(
+                    minWidth: ChatLayoutTokens.minTapTarget,
+                    minHeight: ChatLayoutTokens.minTapTarget,
+                  ),
+                  onPressed: onToggleAnnouncementRoom,
+                  icon: Icon(
+                    config.kind == ChatKind.announcement
+                        ? Icons.forum_outlined
+                        : Icons.campaign_outlined,
+                    color: colorScheme.primary,
+                  ),
+                ),
+
+              if ((config.kind == ChatKind.group ||
+                      config.kind == ChatKind.announcement) &&
+                  onOpenCommunityInfo != null)
+                IconButton(
+                  tooltip: 'Info komunitas',
+                  constraints: const BoxConstraints(
+                    minWidth: ChatLayoutTokens.minTapTarget,
+                    minHeight: ChatLayoutTokens.minTapTarget,
+                  ),
+                  onPressed: onOpenCommunityInfo,
+                  icon: Icon(
+                    Icons.info_outline_rounded,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+
               // Menu ⋮ untuk laporkan/blokir HANYA di grup dan DM (bukan di Bot/Admin)
               if (config.canModerate)
                 Semantics(
@@ -355,6 +437,9 @@ class ChatRoomHeader extends StatelessWidget {
                     ),
                     onSelected: (value) {
                       switch (value) {
+                        case 'community_info':
+                          onOpenCommunityInfo?.call();
+                          break;
                         case 'profile':
                           onOpenPeerProfile();
                           break;
@@ -370,6 +455,16 @@ class ChatRoomHeader extends StatelessWidget {
                       }
                     },
                     itemBuilder: (context) => [
+                      if ((config.kind == ChatKind.group ||
+                              config.kind ==
+                                  ChatKind.announcement) &&
+                          onOpenCommunityInfo != null) ...[
+                        const PopupMenuItem<String>(
+                          value: 'community_info',
+                          child: Text('Info komunitas'),
+                        ),
+                        const PopupMenuDivider(),
+                      ],
                       if (config.kind ==
                           ChatKind.direct) ...[
                         const PopupMenuItem<String>(

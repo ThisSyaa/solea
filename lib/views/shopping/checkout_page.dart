@@ -11,6 +11,7 @@ import '../../core/app_helpers.dart';
 import '../../core/app_routes.dart';
 import '../../core/app_theme.dart';
 import '../../core/home_button.dart';
+import '../../core/osm_address_map.dart';
 import '../order/order_page.dart';
 import '../../core/breakpoints.dart';
 
@@ -35,6 +36,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool _isPlacingOrder = false;
   bool _isLoadingAddress = true;
   bool _userEditedForm = false;
+
+  List<UserAddress> _savedAddresses = const [];
+  String? _selectedAddressId;
+  double? _selectedLat;
+  double? _selectedLng;
 
   String? _addressLoadWarning;
   // Voucher dan diskon
@@ -77,22 +83,51 @@ final TextEditingController _voucherController =
   // MEMUAT ALAMAT UTAMA
   // =========================================================
 
-  Future<void> _loadSavedAddress() async {
+  PhoneNumber _parsePhoneSafely(String rawPhone) {
+    final cleaned = rawPhone.trim();
+    if (cleaned.isEmpty) {
+      return const PhoneNumber(isoCode: IsoCode.ID, nsn: '');
+    }
+
     try {
-      final data = await AuthController.loadFirebaseAddress();
+      return PhoneNumber.parse(
+        cleaned,
+        destinationCountry: IsoCode.ID,
+      );
+    } catch (_) {
+      final digits = cleaned.replaceAll(RegExp(r'\D'), '');
+      final nsn = digits.startsWith('62')
+          ? digits.substring(2)
+          : digits.startsWith('0')
+              ? digits.substring(1)
+              : digits;
+      return PhoneNumber(isoCode: IsoCode.ID, nsn: nsn);
+    }
+  }
+
+  void _applySavedAddress(UserAddress item) {
+    _name.text = item.name.isNotEmpty ? item.name : _name.text;
+    _phone.value = _parsePhoneSafely(item.phone);
+    _address.text = item.address;
+    _selectedAddressId = item.id;
+    _selectedLat = item.latitude;
+    _selectedLng = item.longitude;
+  }
+
+  Future<void> _loadSavedAddress({bool forceApply = false}) async {
+    try {
+      final addresses = await AuthController.loadFirebaseAddresses();
 
       if (!mounted) return;
 
-      if (data != null && !_userEditedForm) {
-        _name.text = data['name'] ?? _name.text;
-      final savedPhone = data['phone']?.toString() ?? '';
-        if (savedPhone.isNotEmpty) {
-          _phone.value = PhoneNumber.parse(savedPhone);
-        }
-          _address.text = data['address'] ?? '';
-        }
+      if (addresses.isNotEmpty && (!_userEditedForm || forceApply)) {
+        _applySavedAddress(addresses.first);
+      } else if (addresses.isEmpty) {
+        _selectedAddressId = null;
+      }
 
       setState(() {
+        _savedAddresses = addresses;
         _isLoadingAddress = false;
         _addressLoadWarning = null;
       });
@@ -106,6 +141,15 @@ final TextEditingController _voucherController =
             'Silakan isi data pengiriman secara manual.';
       });
     }
+  }
+
+  Future<void> _openAddressPage() async {
+    await Navigator.of(context).pushNamed(AppRoutes.address);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingAddress = true;
+    });
+    await _loadSavedAddress(forceApply: true);
   }
 
   void _markFormEdited(String _) {
@@ -174,7 +218,7 @@ Future<void> _applyVoucher() async {
     }
 
     final discount = voucher.calculateDiscount(
-      CartController.instance.subtotal,
+      CartController.instance.selectedSubtotal,
     );
 
     if (discount <= 0) {
@@ -219,12 +263,12 @@ Future<void> _applyVoucher() async {
 
     final cart = CartController.instance;
 
-    if (cart.items.isEmpty) {
-      _showMessage('Keranjang kamu masih kosong.');
+    if (cart.selectedItems.isEmpty) {
+      _showMessage('Pilih minimal satu produk untuk dibeli.');
       return;
     }
 
-    final items = cart.snapshot();
+    final items = cart.selectedSnapshot();
 
     setState(() {
       _isPlacingOrder = true;
@@ -252,9 +296,9 @@ Future<void> _applyVoucher() async {
       return;
     }
 
-    // Kosongkan keranjang hanya setelah Firestore mengonfirmasi
+    // Hapus item terpilih dari keranjang hanya setelah Firestore mengonfirmasi
     // bahwa dokumen pesanan berhasil disimpan.
-    cart.clear();
+    cart.removeSelected();
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -307,13 +351,13 @@ Future<void> _applyVoucher() async {
       body: AnimatedBuilder(
         animation: cart,
         builder: (context, _) {
-          if (cart.items.isEmpty) {
+          if (cart.selectedItems.isEmpty) {
             return _EmptyCheckout(
               onBack: () => Navigator.of(context).maybePop(),
             );
           }
 
-          final subtotal = cart.subtotal;
+          final subtotal = cart.selectedSubtotal;
           final total = subtotal - _discountAmount + _shippingCost;
 
           final form = _AddressForm(
@@ -323,6 +367,27 @@ Future<void> _applyVoucher() async {
             payment: _payment,
             isLoadingAddress: _isLoadingAddress,
             addressLoadWarning: _addressLoadWarning,
+            savedAddresses: _savedAddresses,
+            selectedAddressId: _selectedAddressId,
+            latitude: _selectedLat,
+            longitude: _selectedLng,
+            onSelectSavedAddress: (item) {
+              setState(() {
+                _userEditedForm = false;
+                _applySavedAddress(item);
+              });
+            },
+            onManageAddresses: _openAddressPage,
+            onLocationPicked: (pickedAddress, lat, lng) {
+              setState(() {
+                _userEditedForm = true;
+                _selectedLat = lat;
+                _selectedLng = lng;
+                if (pickedAddress.isNotEmpty) {
+                  _address.text = pickedAddress;
+                }
+              });
+            },
             onEdited: _markFormEdited,
             onPaymentChanged: (value) {
               setState(() {
@@ -352,7 +417,7 @@ Future<void> _applyVoucher() async {
             shippingCost: _shippingCost,
             discountAmount: _discountAmount,
             total: total,
-            itemCount: cart.totalItems,
+            itemCount: cart.selectedTotalItems,
             isSaving: _isPlacingOrder,
             onOrder: _placeOrder,
           );
@@ -440,7 +505,14 @@ class _AddressForm extends StatelessWidget {
   final String payment;
   final bool isLoadingAddress;
   final String? addressLoadWarning;
+  final List<UserAddress> savedAddresses;
+  final String? selectedAddressId;
+  final double? latitude;
+  final double? longitude;
 
+  final ValueChanged<UserAddress> onSelectSavedAddress;
+  final VoidCallback onManageAddresses;
+  final void Function(String address, double lat, double lng) onLocationPicked;
   final ValueChanged<String> onEdited;
   final ValueChanged<String> onPaymentChanged;
 
@@ -451,6 +523,13 @@ class _AddressForm extends StatelessWidget {
     required this.payment,
     required this.isLoadingAddress,
     required this.addressLoadWarning,
+    required this.savedAddresses,
+    required this.selectedAddressId,
+    required this.latitude,
+    required this.longitude,
+    required this.onSelectSavedAddress,
+    required this.onManageAddresses,
+    required this.onLocationPicked,
     required this.onEdited,
     required this.onPaymentChanged,
   });
@@ -502,6 +581,79 @@ class _AddressForm extends StatelessWidget {
                 const SizedBox(height: 14),
               ],
 
+              if (savedAddresses.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Icon(
+                      Icons.bookmark_added_outlined,
+                      size: 16,
+                      color: context.forest,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Alamat tersimpan',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.ink,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: onManageAddresses,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Kelola alamat',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: context.forest,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in savedAddresses)
+                      ChoiceChip(
+                        label: Text(
+                          item.isPrimary
+                              ? '${item.title} (Utama)'
+                              : item.title,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: selectedAddressId == item.id
+                                ? Colors.white
+                                : context.ink,
+                          ),
+                        ),
+                        selected: selectedAddressId == item.id,
+                        selectedColor: context.forest,
+                        backgroundColor: context.pick(
+                          const Color(0xFFF5F3EE),
+                          const Color(0xFF242A27),
+                        ),
+                        side: BorderSide(color: context.line),
+                        onSelected: (_) => onSelectSavedAddress(item),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+
               const FieldLabel('Nama penerima'),
               TextFormField(
                 controller: name,
@@ -548,6 +700,15 @@ class _AddressForm extends StatelessWidget {
                 }
                   return null;
                 },
+              ),
+
+              const SizedBox(height: 15),
+
+              OsmAddressMap(
+                latitude: latitude,
+                longitude: longitude,
+                initialSearchText: address.text,
+                onLocationPicked: onLocationPicked,
               ),
 
               const SizedBox(height: 15),
