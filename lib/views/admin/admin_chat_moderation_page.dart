@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -54,8 +55,10 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
   String _selectedCommunityId = ChatController.communityGroupId;
   String? _selectedReportId;
 
-  // Local resolved state + mobile detail view toggle + right info panel toggle
+  // Status "Selesai" disimpan di Firestore (adminSupportThreads/{uid}) dan
+  // disinkronkan lewat stream; Set ini hanya cache lokal untuk render UI.
   final Set<String> _resolvedThreadUids = <String>{};
+  StreamSubscription<Set<String>>? _resolvedSub;
   bool _showRightPanel = true;
   bool _mobileInDetail = false;
   bool _isSendingReply = false;
@@ -63,7 +66,24 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
   bool _isExecutingModeration = false;
 
   @override
+  void initState() {
+    super.initState();
+    _resolvedSub = AdminChatService.resolvedThreadsStream().listen(
+      (uids) {
+        if (!mounted) return;
+        setState(() {
+          _resolvedThreadUids
+            ..clear()
+            ..addAll(uids);
+        });
+      },
+      onError: (Object e) => _snack('Gagal memuat status selesai: $e'),
+    );
+  }
+
+  @override
   void dispose() {
+    _resolvedSub?.cancel();
     _searchCtrl.dispose();
     _replyCtrl.dispose();
     _announcementCtrl.dispose();
@@ -138,6 +158,34 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
       );
   }
 
+  /// Mengubah status "Selesai" sebuah thread: update UI langsung (optimistic),
+  /// simpan ke Firestore, dan batalkan perubahan bila penyimpanan gagal.
+  Future<void> _setResolved(String customerUid, bool resolved) async {
+    setState(() {
+      if (resolved) {
+        _resolvedThreadUids.add(customerUid);
+      } else {
+        _resolvedThreadUids.remove(customerUid);
+      }
+    });
+    try {
+      await AdminChatService.setThreadResolved(
+        customerUid: customerUid,
+        resolved: resolved,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (resolved) {
+          _resolvedThreadUids.remove(customerUid);
+        } else {
+          _resolvedThreadUids.add(customerUid);
+        }
+      });
+      _snack('Gagal menyimpan status selesai: $e');
+    }
+  }
+
   Future<void> _sendReply(String customerUid, [String? overrideText]) async {
     final text = (overrideText ?? _replyCtrl.text).trim();
     if (text.isEmpty || _isSendingReply) return;
@@ -149,7 +197,9 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
         text: text,
       );
       if (overrideText == null) _replyCtrl.clear();
-      _resolvedThreadUids.remove(customerUid);
+      if (_resolvedThreadUids.contains(customerUid)) {
+        unawaited(_setResolved(customerUid, false));
+      }
     } catch (e) {
       _snack('Gagal mengirim balasan: $e');
     } finally {
@@ -1525,15 +1575,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
               ),
               if (isDesktop)
                 OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      if (isResolved) {
-                        _resolvedThreadUids.remove(customerUid);
-                      } else {
-                        _resolvedThreadUids.add(customerUid);
-                      }
-                    });
-                  },
+                  onPressed: () => _setResolved(customerUid, !isResolved),
                   icon: Icon(
                     Icons.check_rounded,
                     size: 16,
@@ -1620,13 +1662,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                   ),
                 ),
                 InkWell(
-                  onTap: () => setState(() {
-                    if (isResolved) {
-                      _resolvedThreadUids.remove(customerUid);
-                    } else {
-                      _resolvedThreadUids.add(customerUid);
-                    }
-                  }),
+                  onTap: () => _setResolved(customerUid, !isResolved),
                   child: Text(
                     isResolved ? '✓ Selesai' : '✓ Tandai Selesai',
                     style: const TextStyle(

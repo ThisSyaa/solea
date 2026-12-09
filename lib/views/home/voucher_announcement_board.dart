@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show PathMetric;
+import 'dart:ui' show PathMetric, PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +10,6 @@ import '../../core/app_theme.dart';
 import '../../models/voucher.dart';
 import '../../services/voucher_service.dart';
 
-/// Papan Pengumuman / Kotak Voucher Diskon realtime untuk halaman Home SOLEA.
-/// Menggunakan StreamBuilder ke `VoucherService.watchAvailableVouchers()`
-/// sehingga otomatis sinkron setiap kali Admin mengubah voucher di `AdminDiscountsPage`.
-/// Jika kosong, error, atau permission-denied, papan disembunyikan halus (`SizedBox.shrink()`).
 class VoucherAnnouncementBoard extends StatefulWidget {
   final VoucherService? voucherService;
   final ValueChanged<String>? onCodeCopied;
@@ -44,6 +40,18 @@ class _VoucherAnnouncementBoardState extends State<VoucherAnnouncementBoard> {
     _copiedResetTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollBy(double delta) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final target =
+        (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _copyCode(BuildContext context, String code) async {
@@ -122,6 +130,12 @@ class _VoucherAnnouncementBoardState extends State<VoucherAnnouncementBoard> {
                 cardWidth = (availableWidth * 0.84).clamp(248.0, 320.0);
               }
 
+              final contentWidth =
+                  vouchers.length * cardWidth + (vouchers.length - 1) * gap;
+              final isScrollable = !(isDesktop && vouchers.length <= 3) &&
+                  contentWidth > availableWidth;
+              final showArrows = isScrollable && availableWidth >= 600;
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -177,6 +191,20 @@ class _VoucherAnnouncementBoardState extends State<VoucherAnnouncementBoard> {
                         ),
                       ),
                       const SizedBox(width: 10),
+                      if (showArrows) ...[
+                        _ScrollArrowButton(
+                          icon: Icons.chevron_left_rounded,
+                          tooltip: 'Voucher sebelumnya',
+                          onTap: () => _scrollBy(-(cardWidth + gap)),
+                        ),
+                        const SizedBox(width: 6),
+                        _ScrollArrowButton(
+                          icon: Icons.chevron_right_rounded,
+                          tooltip: 'Voucher berikutnya',
+                          onTap: () => _scrollBy(cardWidth + gap),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -236,26 +264,46 @@ class _VoucherAnnouncementBoardState extends State<VoucherAnnouncementBoard> {
                       ],
                     )
                   else
-                    SingleChildScrollView(
-                      controller: _scrollController,
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var i = 0; i < vouchers.length; i++) ...[
-                            if (i > 0) const SizedBox(width: gap),
-                            SizedBox(
-                              width: cardWidth,
-                              child: _VoucherTicketCard(
-                                voucher: vouchers[i],
-                                isCopied: _copiedCode == vouchers[i].code,
-                                onCopy: () =>
-                                    _copyCode(context, vouchers[i].code),
-                              ),
-                            ),
-                          ],
-                        ],
+                    ScrollConfiguration(
+                      // Izinkan drag dengan mouse/trackpad (default web hanya
+                      // touch) dan pakai scrollbar buatan sendiri di bawah.
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        scrollbars: false,
+                        dragDevices: const {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.trackpad,
+                          PointerDeviceKind.stylus,
+                        },
+                      ),
+                      child: Scrollbar(
+                        controller: _scrollController,
+                        thumbVisibility: showArrows,
+                        thickness: 5,
+                        radius: const Radius.circular(999),
+                        child: SingleChildScrollView(
+                          controller: _scrollController,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsets.only(bottom: showArrows ? 14 : 0),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (var i = 0; i < vouchers.length; i++) ...[
+                                if (i > 0) const SizedBox(width: gap),
+                                SizedBox(
+                                  width: cardWidth,
+                                  child: _VoucherTicketCard(
+                                    voucher: vouchers[i],
+                                    isCopied: _copiedCode == vouchers[i].code,
+                                    onCopy: () =>
+                                        _copyCode(context, vouchers[i].code),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -598,4 +646,36 @@ class _DashedRectPainter extends CustomPainter {
       oldDelegate.color != color ||
       oldDelegate.strokeWidth != strokeWidth ||
       oldDelegate.radius != radius;
+}
+
+class _ScrollArrowButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _ScrollArrowButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: context.card,
+        shape: CircleBorder(side: BorderSide(color: context.line)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Icon(icon, size: 20, color: context.ink),
+          ),
+        ),
+      ),
+    );
+  }
 }

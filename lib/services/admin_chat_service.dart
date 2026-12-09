@@ -238,6 +238,30 @@ class AdminChatService {
     });
   }
 
+  /// Stream UID pelanggan yang thread dukungannya sudah ditandai "Selesai".
+  /// Disimpan di `adminSupportThreads/{customerUid}` agar tidak hilang saat
+  /// refresh dan konsisten antar-admin.
+  static Stream<Set<String>> resolvedThreadsStream() {
+    return _db
+        .collection('adminSupportThreads')
+        .where('resolved', isEqualTo: true)
+        .snapshots()
+        .map((snap) => snap.docs.map((d) => d.id).toSet());
+  }
+
+  /// Menandai / membuka kembali thread dukungan pelanggan.
+  static Future<void> setThreadResolved({
+    required String customerUid,
+    required bool resolved,
+  }) async {
+    if (customerUid.trim().isEmpty) return;
+    await _db.collection('adminSupportThreads').doc(customerUid).set({
+      'resolved': resolved,
+      'resolvedAt': FieldValue.serverTimestamp(),
+      'resolvedBy': FirebaseAuth.instance.currentUser?.uid ?? '',
+    }, SetOptions(merge: true));
+  }
+
   /// Mengirim balasan resmi sebagai Admin SOLEA ke pelanggan tertentu.
   static Future<void> sendAdminReply({
     required String customerUid,
