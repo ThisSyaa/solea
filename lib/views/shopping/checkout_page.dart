@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/voucher.dart';
+import '../../services/voucher_service.dart';
 import 'package:flutter/material.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 
@@ -46,6 +47,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   // Voucher dan diskon
 final TextEditingController _voucherController =
     TextEditingController();
+  late final Stream<List<Voucher>> _availableVouchersStream =
+      VoucherService().watchAvailableVouchers();
 
   String? _appliedVoucherCode;
   int _discountAmount = 0;
@@ -401,6 +404,11 @@ Future<void> _applyVoucher() async {
             isApplying: _isApplyingVoucher,
             appliedCode: _appliedVoucherCode,
             discountAmount: _discountAmount,
+            availableVouchersStream: _availableVouchersStream,
+            onSelectVoucher: (code) {
+              _voucherController.text = code;
+              _applyVoucher();
+            },
             onApply: _applyVoucher,
             onRemove: () {
               setState(() {
@@ -807,6 +815,8 @@ class _VoucherSection extends StatelessWidget {
   final bool isApplying;
   final String? appliedCode;
   final int discountAmount;
+  final Stream<List<Voucher>> availableVouchersStream;
+  final ValueChanged<String> onSelectVoucher;
   final VoidCallback onApply;
   final VoidCallback onRemove;
 
@@ -816,9 +826,18 @@ class _VoucherSection extends StatelessWidget {
     required this.isApplying,
     required this.appliedCode,
     required this.discountAmount,
+    required this.availableVouchersStream,
+    required this.onSelectVoucher,
     required this.onApply,
     required this.onRemove,
   });
+
+  String _shortBenefit(Voucher voucher) {
+    if (voucher.discountType == 'percentage') {
+      return 'Diskon ${voucher.discountValue}%';
+    }
+    return 'Potongan ${formatRupiah(voucher.discountValue)}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -928,6 +947,84 @@ class _VoucherSection extends StatelessWidget {
               ),
             ),
           ],
+          StreamBuilder<List<Voucher>>(
+            stream: availableVouchersStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasError || !snapshot.hasData) {
+                return const SizedBox.shrink();
+              }
+              final vouchers = snapshot.data!;
+              if (vouchers.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              final softBadgeBg = context.pick(
+                const Color(0xFFE5EFE9),
+                const Color(0xFF1F3029),
+              );
+              final softBadgeText = context.pick(
+                AppColors.forestDeep,
+                AppColors.forestLight,
+              );
+
+              return Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Voucher tersedia (ketuk untuk pakai):',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: context.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final voucher in vouchers)
+                          ActionChip(
+                            avatar: Icon(
+                              appliedCode == voucher.code
+                                  ? Icons.check_circle_rounded
+                                  : Icons.confirmation_number_outlined,
+                              size: 16,
+                              color: appliedCode == voucher.code
+                                  ? context.onForest
+                                  : softBadgeText,
+                            ),
+                            label: Text(
+                              '${voucher.code} · ${_shortBenefit(voucher)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: appliedCode == voucher.code
+                                    ? context.onForest
+                                    : softBadgeText,
+                              ),
+                            ),
+                            backgroundColor: appliedCode == voucher.code
+                                ? context.forest
+                                : softBadgeBg,
+                            side: BorderSide(
+                              color: appliedCode == voucher.code
+                                  ? context.forest
+                                  : context.line,
+                            ),
+                            onPressed: isApplying
+                                ? null
+                                : () => onSelectVoucher(voucher.code),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

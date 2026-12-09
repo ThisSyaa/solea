@@ -94,16 +94,138 @@ class BlockedUserBottomNotice extends StatelessWidget {
   }
 }
 
-/// Menampilkan bottom sheet profil pengguna beserta aksi Laporkan & Blokir/Buka Blokir.
+/// Menampilkan bottom sheet konfirmasi untuk menghapus pesan pada diri sendiri & orang lain.
+void showDeleteMessageSheet({
+  required BuildContext context,
+  required String previewText,
+  required VoidCallback onConfirmDelete,
+}) {
+  final theme = Theme.of(context);
+  final colorScheme = theme.colorScheme;
+
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(24),
+      ),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.delete_outline_rounded,
+                    color: colorScheme.error,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Hapus pesan untuk semua orang?',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Tutup',
+                    onPressed: () =>
+                        Navigator.pop(sheetContext),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Pesan ini akan langsung terhapus pada layar kamu dan penglihatan orang lain di ruang chat ini.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: ChatLayoutTokens.fontLabel,
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              if (previewText.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: theme.scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colorScheme.outline,
+                    ),
+                  ),
+                  child: Text(
+                    previewText.trim(),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: ChatLayoutTokens.fontLabel,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext),
+                      child: const Text('Batal'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        onConfirmDelete();
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colorScheme.error,
+                        foregroundColor: colorScheme.onError,
+                      ),
+                      icon: const Icon(
+                        Icons.delete_forever_rounded,
+                        size: 18,
+                      ),
+                      label: const Text('Hapus untuk semua'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Menampilkan bottom sheet profil pengguna beserta aksi Pertemanan/DM, Laporkan, Blokir, & Hapus (Admin).
 void showUserProfileModerationSheet({
   required BuildContext context,
   required ChatController controller,
   required types.User author,
   String? messageId,
   String? messageText,
+  bool isImageMessage = false,
   VoidCallback? onStartDirectChat,
   VoidCallback? onSendFriendRequest,
   VoidCallback? onAcceptFriendRequest,
+  VoidCallback? onDeleteMessage,
   FriendRelationStatus? friendStatus,
 }) {
   final theme = Theme.of(context);
@@ -357,6 +479,39 @@ void showUserProfileModerationSheet({
                   color: colorScheme.outline,
                 ),
               ],
+              if (onDeleteMessage != null) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minVerticalPadding: 12,
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: colorScheme.error,
+                  ),
+                  title: Text(
+                    'Hapus pesan untuk semua orang',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.error,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Hapus pesan ini langsung dari layar semua anggota',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: ChatLayoutTokens.fontCaption,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    onDeleteMessage();
+                  },
+                ),
+                Divider(
+                  height: 1,
+                  color: colorScheme.outline,
+                ),
+              ],
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 minVerticalPadding: 12,
@@ -365,9 +520,11 @@ void showUserProfileModerationSheet({
                   color: colorScheme.onSurface,
                 ),
                 title: Text(
-                  messageId != null
-                      ? 'Laporkan pesan & pengguna'
-                      : 'Laporkan pengguna ini',
+                  isImageMessage
+                      ? 'Laporkan gambar tidak senonoh & pengguna'
+                      : (messageId != null
+                          ? 'Laporkan pesan & pengguna'
+                          : 'Laporkan pengguna ini'),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -375,7 +532,9 @@ void showUserProfileModerationSheet({
                   ),
                 ),
                 subtitle: Text(
-                  'Kirim laporan pelanggaran komunitas ke Admin SOLEA',
+                  isImageMessage
+                      ? 'Kirim laporan gambar tidak senonoh / tidak pantas ke Admin SOLEA'
+                      : 'Kirim laporan pelanggaran komunitas ke Admin SOLEA',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: ChatLayoutTokens.fontCaption,
                     color: colorScheme.onSurfaceVariant,
@@ -390,6 +549,7 @@ void showUserProfileModerationSheet({
                     targetUserName: displayName,
                     messageId: messageId,
                     messageText: messageText,
+                    isImageMessage: isImageMessage,
                   );
                 },
               ),
@@ -478,15 +638,17 @@ void showReportReasonDialog({
   String? messageId,
   String? messageText,
   String? communityIdOverride,
+  bool isImageMessage = false,
 }) {
   const reasons = [
+    'Gambar atau foto tidak senonoh / tidak pantas',
     'Spam atau promosi tidak relevan',
     'Kata-kata kasar atau pelecehan',
     'Indikasi penipuan / scam transaksi',
     'Konten tidak pantas di komunitas',
   ];
 
-  String? selectedReason;
+  String? selectedReason = isImageMessage ? reasons.first : null;
 
   showDialog<void>(
     context: context,

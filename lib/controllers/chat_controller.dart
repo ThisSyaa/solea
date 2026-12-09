@@ -344,7 +344,7 @@ class ChatController extends ChangeNotifier {
   SoleaChatChannel? _activeChannel;
 
   bool _isBotTyping = false;
-  bool _isAdminTyping = false;
+  final bool _isAdminTyping = false;
   final bool _isPeerTyping = false;
   bool? _isAdminOnline;
   bool? _showBotEscalateToAdmin;
@@ -724,7 +724,11 @@ class ChatController extends ChangeNotifier {
         return msg.text.replaceAll('\n', ' ').trim();
       }
       if (msg is types.ImageMessage) {
-        return '📷 Gambar: ${msg.name}';
+        final caption =
+            msg.metadata?['caption']?.toString().trim() ?? '';
+        return caption.isNotEmpty
+            ? '📷 $caption'
+            : '📷 Foto';
       }
     }
 
@@ -2395,13 +2399,18 @@ class ChatController extends ChangeNotifier {
     final msgType = (data['type'] as String?) ?? 'text';
 
     if (msgType == 'image') {
+      final caption =
+          data['caption']?.toString().trim() ?? '';
       return types.ImageMessage(
         id: doc.id,
         author: author,
         createdAt: createdAt,
-        name: (data['name'] as String?) ?? 'Product',
+        name: (data['name'] as String?) ?? 'Foto',
         size: (data['size'] as int?) ?? 1024,
         uri: (data['uri'] as String?) ?? '',
+        metadata: caption.isNotEmpty
+            ? <String, dynamic>{'caption': caption}
+            : null,
       );
     }
 
@@ -2806,77 +2815,6 @@ $catalog
         // Abaikan jika gagal simpan ke Firestore
       }
     }
-
-    // Jika dikirim oleh User (bukan sedang mode Admin), berikan balasan responsif Admin
-    if (!actAsAdmin) {
-      _isAdminTyping = true;
-      notifyListeners();
-
-      Future<void>.delayed(
-        const Duration(milliseconds: 900),
-        () async {
-          final replyText = _buildAdminSupportReply(text);
-          final replyNow =
-              DateTime.now().millisecondsSinceEpoch;
-          final adminReply = types.TextMessage(
-            id: _newId(),
-            author: adminUser,
-            createdAt: replyNow,
-            text: replyText,
-          );
-
-          _adminMessages.insert(0, adminReply);
-          if (activeChannel != SoleaChatChannel.admin) {
-            _unreadAdminCount =
-                (_unreadAdminCount ?? 0) + 1;
-          }
-          _isAdminTyping = false;
-          notifyListeners();
-
-          // Hanya simpan pesan ber-identitas Admin ke Firestore jika user benar-benar Admin
-          // sesuai Firestore Security Rules (mencegah spoofing authorId 'solea_admin').
-          if (fbUser != null && isCurrentUserAdmin) {
-            try {
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(fbUser.uid)
-                  .collection('adminChatMessages')
-                  .add({
-                'authorId': adminUser.id,
-                'authorFirstName': adminUser.firstName ?? '',
-                'authorLastName': adminUser.lastName ?? '',
-                'authorAvatar': adminUser.imageUrl,
-                'isAdminSender': true,
-                'text': replyText,
-                'type': 'text',
-                'createdAtMs': replyNow,
-                'createdAt': FieldValue.serverTimestamp(),
-              });
-            } catch (_) {}
-          }
-        },
-      );
-    }
-  }
-
-  String _buildAdminSupportReply(String userText) {
-    final lower = userText.toLowerCase();
-    if (lower.contains('stok') ||
-        lower.contains('ready') ||
-        lower.contains('ukuran')) {
-      return 'Halo Kak! Untuk seluruh produk yang tampil di katalog SOLEA saat ini stoknya **Ready Stock** ukuran 39 s/d 43. Silakan langsung dimasukkan ke keranjang ya, atau sebutkan seri sepatu yang Kakak cari agar Admin cekkan di gudang!';
-    }
-    if (lower.contains('bayar') ||
-        lower.contains('transfer') ||
-        lower.contains('kendala')) {
-      return 'Baik Kak, untuk kendala pembayaran mohon infokan metode pembayaran yang dipilih. Pesanan Kakak akan langsung terverifikasi otomatis begitu checkout selesai.';
-    }
-    if (lower.contains('retur') ||
-        lower.contains('tukar') ||
-        lower.contains('komplain')) {
-      return 'Tenang Kak, SOLEA memberikan garansi tukar ukuran & pengembalian 7 hari selama tag dan box sepatu masih utuh. Admin siap bantu prosesnya!';
-    }
-    return 'Terima kasih Kak atas pesannya! Admin SOLEA sudah menerima pesan Kakak: "$userText". Ada lagi detail pesanan atau nomor sepatu yang bisa Admin bantu cek?';
   }
 
   // 3. LOGIKA CHAT USER (KOMUNITAS & DM PRIBADI 1-ON-1)
@@ -2971,8 +2909,14 @@ $catalog
         : currentUser;
     final now = DateTime.now().millisecondsSinceEpoch;
 
+    final docRef = FirebaseFirestore.instance
+        .collection('communityChatRooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc();
+
     final msg = types.TextMessage(
-      id: _newId(),
+      id: docRef.id,
       author: sender,
       createdAt: now,
       text: text,
@@ -3020,13 +2964,9 @@ $catalog
       'createdAt': FieldValue.serverTimestamp(),
     };
 
-    // Sinkronkan ke Firestore menggunakan koleksi communityChatRooms yang sudah diizinkan Rules
+    // Sinkronkan ke Firestore menggunakan docRef.id agar langsung bisa dihapus untuk semua orang
     try {
-      await FirebaseFirestore.instance
-          .collection('communityChatRooms')
-          .doc(roomId)
-          .collection('messages')
-          .add(payload);
+      await docRef.set(payload);
       if (isDirect) {
         await _notifyDirectChatInboxes(
           roomId: roomId,
@@ -3060,115 +3000,309 @@ $catalog
     return true;
   }
 
-  // BAGIKAN PRODUK KE DALAM RUANG CHAT
+  // KIRIM FOTO (GALERI / KAMERA) DENGAN CAPTION & HAPUS PESAN UNTUK SEMUA ORANG
 
-  void shareProductToChannel(
-    SoleaChatChannel channel,
-    Product product,
-  ) {
-    final sender = (channel == SoleaChatChannel.admin &&
-            replyAsAdminMode)
-        ? adminUser
-        : currentUser;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final productText =
-        '👟 **${product.name}** (${product.category})\nHarga: ${formatRupiah(product.price)} · ⭐ ${product.rating}';
+  static const int maxChatPhotoBytes = 500 * 1024;
 
-    final imgMsg = types.ImageMessage(
-      id: '${_newId()}_prod_img',
-      author: sender,
-      createdAt: now,
-      name: product.name,
-      size: 2048,
-      uri: product.imageUrl,
-    );
-
-    final textMsg = types.TextMessage(
-      id: '${_newId()}_prod_txt',
-      author: sender,
-      createdAt: now + 1,
-      text: productText,
-    );
-
-    switch (channel) {
-      case SoleaChatChannel.bot:
-        _botMessages.insert(0, imgMsg);
-        _botMessages.insert(0, textMsg);
-        notifyListeners();
-        sendBotMessage('Info detail ${product.name}');
-        break;
-      case SoleaChatChannel.admin:
-        _adminMessages.insert(0, imgMsg);
-        _adminMessages.insert(0, textMsg);
-        notifyListeners();
-        sendAdminChannelMessage(
-          'Halo Admin, apakah ${product.name} masih ready stock?',
-        );
-        break;
-      case SoleaChatChannel.user:
-        final roomId = _activeUserRoomId;
-        final roomList = _userRoomMessages.putIfAbsent(
-          roomId,
-          () => [],
-        );
-        roomList.insert(0, imgMsg);
-        roomList.insert(0, textMsg);
-        notifyListeners();
-        _persistSharedProductToUserRoom(
-          roomId: roomId,
-          sender: sender,
-          product: product,
-          productText: productText,
-          now: now,
-        );
-        break;
-    }
-  }
-
-  Future<void> _persistSharedProductToUserRoom({
-    required String roomId,
-    required types.User sender,
-    required Product product,
-    required String productText,
-    required int now,
+  Future<String?> sendPhotoToChannel({
+    required SoleaChatChannel channel,
+    required Uint8List bytes,
+    required String fileName,
+    String caption = '',
   }) async {
+    if (bytes.isEmpty) {
+      return 'Foto tidak valid.';
+    }
+    if (bytes.length > maxChatPhotoBytes) {
+      return 'Ukuran foto terlalu besar (maksimal 500 KB). Pilih foto lain.';
+    }
+
+    final cleanCaption = caption.trim().length > 2000
+        ? caption.trim().substring(0, 2000)
+        : caption.trim();
+    final cleanName =
+        fileName.trim().isEmpty ? 'foto.jpg' : fileName.trim();
+    final dataUri =
+        'data:image/jpeg;base64,${base64Encode(bytes)}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final previewText = cleanCaption.isNotEmpty
+        ? '📷 $cleanCaption'
+        : '📷 Foto';
+
+    if (channel == SoleaChatChannel.bot) {
+      final msg = types.ImageMessage(
+        id: _newId(),
+        author: currentUser,
+        createdAt: now,
+        name: cleanName,
+        size: bytes.length,
+        uri: dataUri,
+        metadata: cleanCaption.isNotEmpty
+            ? <String, dynamic>{'caption': cleanCaption}
+            : null,
+      );
+      _botMessages.insert(0, msg);
+      notifyListeners();
+      if (cleanCaption.isNotEmpty) {
+        sendBotMessage(cleanCaption);
+      }
+      return null;
+    }
+
+    if (channel == SoleaChatChannel.admin) {
+      final fbUser = AuthController.firebaseUser;
+      final actAsAdmin = replyAsAdminMode;
+      final sender = actAsAdmin ? adminUser : currentUser;
+      final docRef = fbUser != null
+          ? FirebaseFirestore.instance
+              .collection('users')
+              .doc(fbUser.uid)
+              .collection('adminChatMessages')
+              .doc()
+          : null;
+
+      final msg = types.ImageMessage(
+        id: docRef?.id ?? _newId(),
+        author: sender,
+        createdAt: now,
+        name: cleanName,
+        size: bytes.length,
+        uri: dataUri,
+        metadata: cleanCaption.isNotEmpty
+            ? <String, dynamic>{'caption': cleanCaption}
+            : null,
+      );
+      _adminMessages.insert(0, msg);
+      notifyListeners();
+
+      if (docRef != null) {
+        try {
+          await docRef.set({
+            'authorId': sender.id,
+            'authorFirstName': sender.firstName ?? '',
+            'authorLastName': sender.lastName ?? '',
+            'authorAvatar': sender.imageUrl,
+            'isAdminSender': actAsAdmin,
+            'type': 'image',
+            'name': cleanName,
+            'size': bytes.length,
+            'uri': dataUri,
+            'caption': cleanCaption,
+            'text': previewText,
+            'createdAtMs': now,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    // Channel user (Komunitas, Pengumuman Admin, atau DM Pribadi)
+    final roomId = _activeUserRoomId;
+    final isAnnouncement = isAnnouncementRoomId(roomId);
+    if (isAnnouncement && !isCurrentUserAdmin) {
+      return 'Hanya admin komunitas yang bisa mengirim pesan.';
+    }
+
     final isDirect = isDirectRoomId(roomId);
-    final messagesRef = FirebaseFirestore.instance
+    final peerUid = peerUidForConversation(roomId);
+    if (isDirect &&
+        peerUid != null &&
+        (isUserBlocked(peerUid) || !isFriend(peerUid))) {
+      return 'Tidak dapat mengirim foto ke pengguna ini.';
+    }
+
+    final sender = isAnnouncement
+        ? types.User(
+            id: currentUser.id,
+            firstName: 'Admin',
+            lastName: 'SOLEA',
+            imageUrl: adminUser.imageUrl,
+          )
+        : currentUser;
+
+    final docRef = FirebaseFirestore.instance
         .collection('communityChatRooms')
         .doc(roomId)
-        .collection('messages');
+        .collection('messages')
+        .doc();
+
+    final msg = types.ImageMessage(
+      id: docRef.id,
+      author: sender,
+      createdAt: now,
+      name: cleanName,
+      size: bytes.length,
+      uri: dataUri,
+      metadata: cleanCaption.isNotEmpty
+          ? <String, dynamic>{'caption': cleanCaption}
+          : null,
+    );
+
+    final roomList =
+        _userRoomMessages.putIfAbsent(roomId, () => []);
+    roomList.insert(0, msg);
+
+    if (isDirect) {
+      final idx =
+          _directContacts.indexWhere((c) => c.id == roomId);
+      if (idx != -1) {
+        final old = _directContacts[idx];
+        _directContacts[idx] = PeerUserContact(
+          id: old.id,
+          peerUid: old.peerUid,
+          name: old.name,
+          username: old.username,
+          subtitle: old.subtitle,
+          avatarUrl: old.avatarUrl,
+          isGroup: false,
+          lastMessage: previewText,
+          lastMessageAtMs: now,
+        );
+      }
+      _directRoomLastReadMs[roomId] = now;
+      _saveDirectLastReadLocal();
+    } else if (isCommunityGroupRoomId(roomId) &&
+        !isJoinedCommunity(roomId)) {
+      joinCommunity(roomId);
+    }
+
+    notifyListeners();
 
     try {
-      await messagesRef.add({
+      await docRef.set({
         'authorId': sender.id,
         'authorFirstName': sender.firstName ?? 'Member',
         'authorLastName': sender.lastName ?? '',
         'authorAvatar': sender.imageUrl,
+        if (isAnnouncement) 'isAdminAnnouncement': true,
         'type': 'image',
-        'text': '📷 ${product.name}',
-        'name': product.name,
-        'size': 2048,
-        'uri': product.imageUrl,
+        'name': cleanName,
+        'size': bytes.length,
+        'uri': dataUri,
+        'caption': cleanCaption,
+        'text': previewText,
         'createdAtMs': now,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      await messagesRef.add({
-        'authorId': sender.id,
-        'authorFirstName': sender.firstName ?? 'Member',
-        'authorLastName': sender.lastName ?? '',
-        'authorAvatar': sender.imageUrl,
-        'type': 'text',
-        'text': productText,
-        'createdAtMs': now + 1,
         'createdAt': FieldValue.serverTimestamp(),
       });
       if (isDirect) {
         await _notifyDirectChatInboxes(
           roomId: roomId,
-          lastMessage: '👟 ${product.name}',
-          timestampMs: now + 1,
+          lastMessage: previewText,
+          timestampMs: now,
         );
       }
-    } catch (_) {}
+      return null;
+    } on FirebaseException catch (e) {
+      // Hapus pesan lokal jika Firestore menolak
+      roomList.removeWhere((m) => m.id == msg.id);
+      notifyListeners();
+      return 'Gagal mengirim foto (${e.code}).';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Menentukan apakah user saat ini berhak menghapus pesan untuk semua orang.
+  bool canDeleteMessage(
+    String conversationId,
+    types.Message message,
+  ) {
+    if (message.id == 'bot_welcome_1' ||
+        message.id == 'admin_welcome_1') {
+      return false;
+    }
+    if (conversationId == 'bot') {
+      return message.author.id == currentUser.id;
+    }
+    if (conversationId == 'admin') {
+      return isCurrentUserAdmin ||
+          message.author.id == currentUser.id;
+    }
+    return isCurrentUserAdmin ||
+        message.author.id == currentUser.id;
+  }
+
+  /// Menghapus pesan langsung untuk diri sendiri dan semua orang di ruang chat (real-time Firestore).
+  Future<String?> deleteMessageForEveryone({
+    required String conversationId,
+    required types.Message message,
+  }) async {
+    if (!canDeleteMessage(conversationId, message)) {
+      return 'Kamu tidak memiliki izin untuk menghapus pesan ini.';
+    }
+
+    if (conversationId == 'bot') {
+      _botMessages.removeWhere((m) => m.id == message.id);
+      notifyListeners();
+      return null;
+    }
+
+    if (conversationId == 'admin') {
+      _adminMessages.removeWhere((m) => m.id == message.id);
+      notifyListeners();
+      final fbUser = AuthController.firebaseUser;
+      if (fbUser != null) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(fbUser.uid)
+              .collection('adminChatMessages')
+              .doc(message.id)
+              .delete();
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    // Komunitas, Pengumuman, atau DM Pribadi
+    final roomList = _userRoomMessages[conversationId];
+    final backup = roomList != null
+        ? List<types.Message>.from(roomList)
+        : null;
+    roomList?.removeWhere((m) => m.id == message.id);
+
+    if (isDirectRoomId(conversationId)) {
+      final idx = _directContacts
+          .indexWhere((c) => c.id == conversationId);
+      if (idx != -1) {
+        final old = _directContacts[idx];
+        final nextPreview = lastMessagePreview(conversationId);
+        final nextTs = lastMessageTimestampMs(conversationId);
+        _directContacts[idx] = PeerUserContact(
+          id: old.id,
+          peerUid: old.peerUid,
+          name: old.name,
+          username: old.username,
+          subtitle: old.subtitle,
+          avatarUrl: old.avatarUrl,
+          isGroup: false,
+          lastMessage: nextPreview == 'Mulai percakapan...'
+              ? ''
+              : nextPreview,
+          lastMessageAtMs: nextTs ?? old.lastMessageAtMs,
+        );
+      }
+    }
+
+    notifyListeners();
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('communityChatRooms')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(message.id)
+          .delete();
+      return null;
+    } on FirebaseException catch (e) {
+      if (backup != null) {
+        _userRoomMessages[conversationId] = backup;
+        notifyListeners();
+      }
+      return 'Gagal menghapus pesan (${e.code}).';
+    } catch (_) {
+      return null;
+    }
   }
 }

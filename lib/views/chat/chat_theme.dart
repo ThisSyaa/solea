@@ -246,19 +246,19 @@ DefaultChatTheme buildSoleaChatTheme(ThemeData theme) {
       ),
     ),
 
-    // Tombol lampiran (48x48 dp tap target, warna onSurfaceVariant)
+    // Tombol kirim foto (galeri / kamera)
     attachmentButtonMargin: EdgeInsets.zero,
     attachmentButtonIcon: Semantics(
       button: true,
-      label: 'Bagikan produk dari katalog',
+      label: 'Kirim foto dari galeri atau kamera',
       child: Tooltip(
-        message: 'Bagikan produk dari katalog',
+        message: 'Kirim foto dari galeri atau kamera',
         child: SizedBox(
           width: ChatLayoutTokens.minTapTarget,
           height: ChatLayoutTokens.minTapTarget,
           child: Center(
             child: Icon(
-              Icons.add_circle_outline_rounded,
+              Icons.add_photo_alternate_outlined,
               color: colorScheme.onSurfaceVariant,
               size: 24,
             ),

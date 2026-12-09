@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart'
     as types;
@@ -248,21 +250,9 @@ class _CommunityInfoViewState extends State<CommunityInfoView> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Image.network(
+                                    _buildMediaImage(
                                       item.url,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (_, _, _) =>
-                                              Container(
-                                        color: colorScheme
-                                            .surfaceContainerHighest,
-                                        child: Icon(
-                                          Icons
-                                              .broken_image_outlined,
-                                          color: colorScheme
-                                              .onSurfaceVariant,
-                                        ),
-                                      ),
+                                      colorScheme,
                                     ),
                                     Positioned(
                                       left: 0,
@@ -1354,7 +1344,47 @@ class _CommunityInfoViewState extends State<CommunityInfoView> {
 
   String _previewAnnouncement(types.Message msg) {
     if (msg is types.TextMessage) return msg.text;
-    if (msg is types.ImageMessage) return '📷 ${msg.name}';
+    if (msg is types.ImageMessage) {
+      final caption =
+          msg.metadata?['caption']?.toString().trim() ?? '';
+      return caption.isNotEmpty ? '📷 $caption' : '📷 Foto';
+    }
     return 'Pengumuman terbaru';
+  }
+
+  Widget _buildMediaImage(
+    String uri,
+    ColorScheme colorScheme,
+  ) {
+    Widget fallback() => Container(
+          color: colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        );
+
+    if (uri.startsWith('data:image')) {
+      final commaIdx = uri.indexOf(',');
+      if (commaIdx != -1) {
+        try {
+          final bytes =
+              base64Decode(uri.substring(commaIdx + 1));
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        } catch (_) {
+          return fallback();
+        }
+      }
+    }
+
+    return Image.network(
+      uri,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback(),
+    );
   }
 }

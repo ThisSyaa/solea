@@ -39,6 +39,40 @@ class VoucherService {
     });
   }
 
+  // Membaca voucher yang aktif dan masih tersedia secara realtime untuk sisi user.
+  Stream<List<Voucher>> watchAvailableVouchers() {
+    return _vouchers
+        .where('isActive', isEqualTo: true)
+        .snapshots()
+        .map((snapshot) {
+      final now = DateTime.now();
+      final available = <Voucher>[];
+
+      for (final doc in snapshot.docs) {
+        try {
+          final voucher = Voucher.fromDoc(doc);
+          final isAvailable = voucher.isActive &&
+              !now.isBefore(voucher.startAt) &&
+              !now.isAfter(voucher.endAt) &&
+              voucher.usedCount < voucher.usageLimit;
+          if (isAvailable) {
+            available.add(voucher);
+          }
+        } catch (_) {
+          // Lewati dokumen voucher dengan format field tidak valid.
+        }
+      }
+
+      // Urutkan berdasarkan masa berlaku paling cepat berakhir, lalu nilai diskon terbesar.
+      available.sort((a, b) {
+        final endCompare = a.endAt.compareTo(b.endAt);
+        if (endCompare != 0) return endCompare;
+        return b.discountValue.compareTo(a.discountValue);
+      });
+      return available;
+    });
+  }
+
   // Menambahkan voucher baru dengan ID dokumen berupa kode voucher.
   Future<void> addVoucher(Voucher voucher) async {
     final code = _normalizeCode(voucher.code);

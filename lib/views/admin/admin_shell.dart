@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
 import '../../core/app_theme.dart';
 import '../../models/admin_models.dart';
+import '../../services/admin_chat_service.dart';
 import '../../services/admin_service.dart';
+import 'admin_chat_moderation_page.dart';
 import 'admin_customers_page.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_orders_page.dart';
@@ -21,12 +23,13 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   static const _titles = [
-  'Dashboard',
-  'Pesanan',
-  'Produk',
-  'Diskon',
-  'Pelanggan',
-];
+    'Dashboard',
+    'Pesanan',
+    'Produk',
+    'Diskon',
+    'Pelanggan',
+    'Chat & Moderasi',
+  ];
 
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _search = TextEditingController();
@@ -40,6 +43,12 @@ class _AdminShellState extends State<AdminShell> {
   List<AdminCustomer>? _customers;
   String? _customersError;
 
+  StreamSubscription<List<AdminSupportThread>>? _supportThreadsSub;
+  List<AdminSupportThread>? _supportThreads;
+
+  StreamSubscription<List<AdminCommunityReport>>? _reportsSub;
+  List<AdminCommunityReport>? _reports;
+
   int _index = 0;
   String _query = '';
 
@@ -51,6 +60,8 @@ class _AdminShellState extends State<AdminShell> {
       if (ok && mounted) {
         _listenOrders();
         _listenCustomers();
+        _listenSupportThreads();
+        _listenReports();
       }
     });
   }
@@ -87,8 +98,36 @@ class _AdminShellState extends State<AdminShell> {
     );
   }
 
+  void _listenSupportThreads() {
+    _supportThreadsSub = AdminChatService.supportThreadsStream().listen(
+      (list) {
+        if (!mounted) return;
+        setState(() => _supportThreads = list);
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() => _supportThreads ??= const []);
+      },
+    );
+  }
+
+  void _listenReports() {
+    _reportsSub = AdminChatService.reportsStream().listen(
+      (list) {
+        if (!mounted) return;
+        setState(() => _reports = list);
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() => _reports ??= const []);
+      },
+    );
+  }
+
   @override
   void dispose() {
+    _reportsSub?.cancel();
+    _supportThreadsSub?.cancel();
     _custSub?.cancel();
     _sub?.cancel();
     _search.dispose();
@@ -124,27 +163,34 @@ class _AdminShellState extends State<AdminShell> {
         final wide = box.maxWidth >= 900;
         final pending =
             _orders?.where((o) => o.status == 'Diproses').length ?? 0;
+        final chatBadge =
+            (_supportThreads?.where((t) => t.needsReply).length ?? 0) +
+                (_reports?.where((r) => r.status == 'open').length ?? 0);
 
         final nav = _Sidebar(
           index: _index,
           pending: pending,
+          chatBadge: chatBadge,
           onSelect: _select,
         );
 
         final content = Column(
           children: [
-            _TopBar(
-              title: _titles[_index],
-              wide: wide,
-              search: _search,
-              onQuery: (v) => setState(() => _query = v),
-              onSubmit: () {
-                if (_index == 0) setState(() => _index = 1);
-              },
-              pending: pending,
-              onBell: () => setState(() => _index = 1),
-              onMenu: wide ? null : () => _scaffoldKey.currentState?.openDrawer(),
-            ),
+            if (!(wide && _index == 5))
+              _TopBar(
+                title: _titles[_index],
+                wide: wide,
+                search: _search,
+                showSearch: _index != 5,
+                onQuery: (v) => setState(() => _query = v),
+                onSubmit: () {
+                  if (_index == 0) setState(() => _index = 1);
+                },
+                pending: pending,
+                onBell: () => setState(() => _index = 1),
+                onMenu:
+                    wide ? null : () => _scaffoldKey.currentState?.openDrawer(),
+              ),
             Expanded(child: _page()),
           ],
         );
@@ -196,6 +242,14 @@ class _AdminShellState extends State<AdminShell> {
         query: _query,
       );
     }
+    if (_index == 5) {
+      return AdminChatModerationPage(
+        customers: _customers,
+        orders: _orders,
+        threads: _supportThreads,
+        reports: _reports,
+      );
+    }
 
     if (_ordersError != null) {
       return Center(
@@ -232,11 +286,13 @@ class _AdminShellState extends State<AdminShell> {
 class _Sidebar extends StatelessWidget {
   final int index;
   final int pending;
+  final int chatBadge;
   final ValueChanged<int> onSelect;
 
   const _Sidebar({
     required this.index,
     required this.pending,
+    required this.chatBadge,
     required this.onSelect,
   });
 
@@ -291,6 +347,14 @@ class _Sidebar extends StatelessWidget {
                 label: 'Pelanggan',
                 selected: index == 4,
                 onTap: () => onSelect(4),
+              ),
+              const SizedBox(height: 6),
+              _NavItem(
+                icon: Icons.forum_outlined,
+                label: 'Chat & Moderasi',
+                selected: index == 5,
+                badge: chatBadge,
+                onTap: () => onSelect(5),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
@@ -394,6 +458,7 @@ class _TopBar extends StatelessWidget {
   final String title;
   final bool wide;
   final TextEditingController search;
+  final bool showSearch;
   final ValueChanged<String> onQuery;
   final VoidCallback onSubmit;
   final int pending;
@@ -404,6 +469,7 @@ class _TopBar extends StatelessWidget {
     required this.title,
     required this.wide,
     required this.search,
+    this.showSearch = true,
     required this.onQuery,
     required this.onSubmit,
     required this.pending,
@@ -619,8 +685,10 @@ class _TopBar extends StatelessWidget {
               _profile(context),
             ],
           ),
-          const SizedBox(height: 10),
-          _searchField(),
+          if (showSearch) ...[
+            const SizedBox(height: 10),
+            _searchField(),
+          ],
         ],
       ),
     );
