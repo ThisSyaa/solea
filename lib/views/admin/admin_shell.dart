@@ -45,6 +45,7 @@ class _AdminShellState extends State<AdminShell> {
 
   StreamSubscription<List<AdminSupportThread>>? _supportThreadsSub;
   List<AdminSupportThread>? _supportThreads;
+  int _supportLimit = AdminChatService.supportPageSize;
 
   StreamSubscription<List<AdminCommunityReport>>? _reportsSub;
   List<AdminCommunityReport>? _reports;
@@ -98,15 +99,42 @@ class _AdminShellState extends State<AdminShell> {
     );
   }
 
+  /// Memuat [AdminChatService.supportPageSize] pesan lebih banyak.
+  void _loadMoreSupportThreads() {
+    _supportLimit += AdminChatService.supportPageSize;
+    _listenSupportThreads();
+  }
+
+  bool get _hasMoreSupportThreads {
+    final threads = _supportThreads;
+    if (threads == null) return false;
+    final total = threads.fold<int>(0, (sum, t) => sum + t.messages.length);
+    return total >= _supportLimit;
+  }
+
   void _listenSupportThreads() {
-    _supportThreadsSub = AdminChatService.supportThreadsStream().listen(
+    _supportThreadsSub?.cancel();
+    _supportThreadsSub =
+        AdminChatService.supportThreadsStream(limit: _supportLimit).listen(
       (list) {
         if (!mounted) return;
         setState(() => _supportThreads = list);
       },
-      onError: (_) {
+      onError: (Object e) {
         if (!mounted) return;
         setState(() => _supportThreads ??= const []);
+        final detail = '$e';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 10),
+            content: Text(
+              detail.contains('index')
+                  ? 'Index Firestore untuk chat dukungan belum siap. '
+                      'Deploy firestore.indexes.json lalu tunggu status Enabled.'
+                  : 'Gagal memuat chat dukungan: $detail',
+            ),
+          ),
+        );
       },
     );
   }
@@ -248,6 +276,8 @@ class _AdminShellState extends State<AdminShell> {
         orders: _orders,
         threads: _supportThreads,
         reports: _reports,
+        onLoadMoreThreads:
+            _hasMoreSupportThreads ? _loadMoreSupportThreads : null,
       );
     }
 
