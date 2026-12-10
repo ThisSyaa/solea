@@ -1,1 +1,42 @@
-{"firestore":{"rules":"firestore.rules"},"functions":{"source":"functions"},"flutter":{"platforms":{"dart":{"lib/firebase_options.dart":{"projectId":"solea-store","configurations":{"android":"1:6310803074:android:320a203247f930cb0ce69b","web":"1:6310803074:web:d1aaee349e4ddbf40ce69b"}}},"android":{"default":{"projectId":"solea-store","appId":"1:6310803074:android:320a203247f930cb0ce69b","fileOutput":"android/app/google-services.json"}}}},"hosting":{"public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}]}}
+{
+  "firestore": {
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": {
+    "source": "functions"
+  },
+  "flutter": {
+    "platforms": {
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "solea-store",
+          "configurations": {
+            "android": "1:6310803074:android:320a203247f930cb0ce69b",
+            "web": "1:6310803074:web:d1aaee349e4ddbf40ce69b"
+          }
+        }
+      },
+      "android": {
+        "default": {
+          "projectId": "solea-store",
+          "appId": "1:6310803074:android:320a203247f930cb0ce69b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      }
+    }
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}
