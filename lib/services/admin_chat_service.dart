@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -205,15 +208,59 @@ class AdminCommunityReport {
   }
 }
 
+/// Hasil eksekusi tindakan moderasi. [warnings] berisi langkah non-kritis
+/// (mis. pemberitahuan ke pelapor/terlapor) yang gagal, agar admin tahu.
+class ModerationResult {
+  final List<String> warnings;
+
+  const ModerationResult({this.warnings = const <String>[]});
+
+  bool get hasWarnings => warnings.isNotEmpty;
+}
+
+/// Dilempar bila tindakan moderasi inti (hapus pesan / sanksi / status
+/// laporan) gagal disimpan. Karena memakai batch atomik, tidak ada perubahan
+/// parsial yang tersimpan saat ini dilempar.
+class ModerationException implements Exception {
+  final String message;
+  final Object? cause;
+
+  const ModerationException(this.message, [this.cause]);
+
+  @override
+  String toString() => message;
+}
+
 class AdminChatService {
   AdminChatService._();
 
+  /// Jumlah pesan terbaru yang dimuat per langkah untuk daftar dukungan.
+  static const int supportPageSize = 200;
+
+  static String _describeError(Object e) {
+    if (e is FirebaseException) {
+      if (e.code == 'permission-denied') {
+        return 'izin ditolak oleh Firestore Rules';
+      }
+      return e.message ?? e.code;
+    }
+    return '$e';
+  }
+
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  /// Stream semua percakapan dukungan pelanggan (collectionGroup `adminChatMessages`).
-  static Stream<List<AdminSupportThread>> supportThreadsStream() {
+  /// Stream percakapan dukungan pelanggan dari [limit] pesan terbaru
+  /// (collectionGroup `adminChatMessages`). Dibatasi agar tidak menarik seluruh
+  /// riwayat (termasuk foto base64) ke browser dan menghemat kuota baca.
+  /// Membutuhkan index collection-group pada `createdAtMs`
+  /// (lihat firestore.indexes.json).
+  static Stream<List<AdminSupportThread>> supportThreadsStream({
+    int limit = supportPageSize,
+  }) {
     return _db
         .collectionGroup('adminChatMessages')
+        .orderBy('createdAtMs', descending: true)
+        .limit(limit)
         .snapshots()
         .map((snap) {
       final byUid = <String, List<AdminSupportMessage>>{};
@@ -289,6 +336,49 @@ class AdminChatService {
     });
   }
 
+  /// Mengirim balasan foto (+ caption opsional) sebagai Admin SOLEA.
+  /// Format dokumen sama dengan foto dari pelanggan (data URI base64).
+  /// Mengembalikan pesan error validasi, atau `null` jika berhasil.
+  static Future<String?> sendAdminImageReply({
+    required String customerUid,
+    required Uint8List bytes,
+    required String fileName,
+    String caption = '',
+  }) async {
+    if (customerUid.trim().isEmpty) return 'Pelanggan tidak valid.';
+    if (bytes.isEmpty) return 'Foto tidak valid.';
+    if (bytes.length > ChatController.maxChatPhotoBytes) {
+      return 'Ukuran foto terlalu besar (maksimal 500 KB). Pilih foto lain.';
+    }
+
+    final cleanCaption = caption.trim().length > 2000
+        ? caption.trim().substring(0, 2000)
+        : caption.trim();
+    final cleanName = fileName.trim().isEmpty ? 'foto.jpg' : fileName.trim();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    await _db
+        .collection('users')
+        .doc(customerUid)
+        .collection('adminChatMessages')
+        .add({
+      'authorId': 'solea_admin',
+      'authorFirstName': 'Admin',
+      'authorLastName': 'SOLEA Support',
+      'authorAvatar': ChatController.adminUser.imageUrl,
+      'isAdminSender': true,
+      'type': 'image',
+      'name': cleanName,
+      'size': bytes.length,
+      'uri': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+      'caption': cleanCaption,
+      'text': cleanCaption.isNotEmpty ? '📷 $cleanCaption' : '📷 Foto',
+      'createdAtMs': now,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return null;
+  }
+
   /// Stream semua laporan komunitas dari koleksi `communityReports`.
   static Stream<List<AdminCommunityReport>> reportsStream() {
     return _db.collection('communityReports').snapshots().map((snap) {
@@ -299,7 +389,14 @@ class AdminChatService {
   }
 
   /// Eksekusi tindakan moderasi Admin terhadap suatu laporan komunitas.
-  static Future<void> executeModerationAction({
+  ///
+  /// Hapus pesan, pembaruan sanksi pengguna, dan status laporan ditulis dalam
+  /// SATU batch atomik: bila salah satu ditolak (mis. Firestore Rules), tidak
+  /// ada yang tersimpan dan [ModerationException] dilempar, sehingga UI tidak
+  /// pernah melaporkan sukses palsu. Pemberitahuan (peringatan ke terlapor,
+  /// terima kasih ke pelapor) bersifat non-kritis: kegagalannya dikembalikan
+  /// sebagai [ModerationResult.warnings].
+  static Future<ModerationResult> executeModerationAction({
     required AdminCommunityReport report,
     required String actionTitle,
     required bool deleteMessage,
@@ -314,66 +411,77 @@ class AdminChatService {
             FirebaseAuth.instance.currentUser?.displayName ??
             'Admin SOLEA')
         .trim();
+    final warnings = <String>[];
+    final batch = _db.batch();
 
     // 1. Hapus pesan/foto pelanggar dari ruang komunitas jika dipilih
     if (deleteMessage &&
         report.roomId.isNotEmpty &&
         report.messageId.isNotEmpty) {
-      try {
-        await _db
+      batch.delete(
+        _db
             .collection('communityChatRooms')
             .doc(report.roomId)
             .collection('messages')
-            .doc(report.messageId)
-            .delete();
-      } catch (_) {}
+            .doc(report.messageId),
+      );
     }
 
     // 2. Perbarui status moderasi pengguna terlapor di koleksi `users`
+    final wantsSanction =
+        issueWarning || permanentBan || (muteHours != null && muteHours > 0);
     final isRealUserTarget = report.targetUserId.isNotEmpty &&
         !report.targetUserId.startsWith('community_');
+    var sanctionApplied = false;
+
     if (!dismissOnly && isRealUserTarget) {
-      final userUpdate = <String, dynamic>{
-        'lastModerationNote': adminNote.trim(),
-        'lastModerationAction': actionTitle,
-        'lastModerationBy': adminName,
-        'lastModerationAt': FieldValue.serverTimestamp(),
-      };
-      if (issueWarning) {
-        userUpdate['warningCount'] = FieldValue.increment(1);
-        userUpdate['moderationStatus'] = 'warned';
-      }
-      if (permanentBan) {
-        userUpdate['moderationStatus'] = 'banned';
-        userUpdate['mutedUntilMs'] = -1;
-      } else if (muteHours != null && muteHours > 0) {
-        userUpdate['moderationStatus'] = 'muted';
-        userUpdate['mutedUntilMs'] = DateTime.now()
-            .add(Duration(hours: muteHours))
-            .millisecondsSinceEpoch;
-      }
-
+      final userRef = _db.collection('users').doc(report.targetUserId);
+      bool userExists;
       try {
-        await _db
-            .collection('users')
-            .doc(report.targetUserId)
-            .update(userUpdate);
-      } catch (_) {}
-
-      // Kirim pemberitahuan peringatan/sanksi ke ruang Admin Chat terlapor
-      if (issueWarning || permanentBan || muteHours != null) {
-        try {
-          await sendAdminReply(
-            customerUid: report.targetUserId,
-            text:
-                'Pemberitahuan Moderasi SOLEA ($actionTitle): Pesan Anda di ${report.roomName} melanggar aturan komunitas (${report.reason}). Mohon patuhi pedoman komunitas SOLEA.',
-          );
-        } catch (_) {}
+        userExists = (await userRef.get()).exists;
+      } catch (e) {
+        throw ModerationException(
+          'Gagal memeriksa akun terlapor (${_describeError(e)}). '
+          'Tidak ada perubahan yang tersimpan.',
+          e,
+        );
       }
+
+      if (userExists) {
+        final userUpdate = <String, dynamic>{
+          'lastModerationNote': adminNote.trim(),
+          'lastModerationAction': actionTitle,
+          'lastModerationBy': adminName,
+          'lastModerationAt': FieldValue.serverTimestamp(),
+        };
+        if (issueWarning) {
+          userUpdate['warningCount'] = FieldValue.increment(1);
+          userUpdate['moderationStatus'] = 'warned';
+        }
+        if (permanentBan) {
+          userUpdate['moderationStatus'] = 'banned';
+          userUpdate['mutedUntilMs'] = -1;
+        } else if (muteHours != null && muteHours > 0) {
+          userUpdate['moderationStatus'] = 'muted';
+          userUpdate['mutedUntilMs'] = DateTime.now()
+              .add(Duration(hours: muteHours))
+              .millisecondsSinceEpoch;
+        }
+        batch.update(userRef, userUpdate);
+        sanctionApplied = true;
+      } else if (wantsSanction) {
+        warnings.add(
+          'Akun terlapor tidak ditemukan, sanksi tidak diterapkan.',
+        );
+      }
+    } else if (!dismissOnly && wantsSanction) {
+      warnings.add(
+        'Terlapor bukan akun pengguna, sanksi tidak dapat diterapkan.',
+      );
     }
 
     // 3. Perbarui dokumen laporan di `communityReports`
-    await _db.collection('communityReports').doc(report.id).update({
+    batch.update(_db.collection('communityReports').doc(report.id), {
       'status': dismissOnly ? 'dismissed' : 'actioned',
       'adminNote': adminNote.trim(),
       'actionTaken': actionTitle,
@@ -381,7 +489,31 @@ class AdminChatService {
       'resolvedAt': FieldValue.serverTimestamp(),
     });
 
-    // 4. Kirim pemberitahuan ke pelapor jika dicentang
+    try {
+      await batch.commit();
+    } catch (e) {
+      throw ModerationException(
+        'Tindakan ditolak: ${_describeError(e)}. '
+        'Tidak ada perubahan yang tersimpan.',
+        e,
+      );
+    }
+
+    // 4. Pemberitahuan (non-kritis) - kegagalan dilaporkan sebagai peringatan
+    if (sanctionApplied && wantsSanction) {
+      try {
+        await sendAdminReply(
+          customerUid: report.targetUserId,
+          text:
+              'Pemberitahuan Moderasi SOLEA ($actionTitle): Pesan Anda di ${report.roomName} melanggar aturan komunitas (${report.reason}). Mohon patuhi pedoman komunitas SOLEA.',
+        );
+      } catch (e) {
+        warnings.add(
+          'Pemberitahuan ke terlapor gagal terkirim (${_describeError(e)}).',
+        );
+      }
+    }
+
     if (notifyReporter &&
         report.reporterUid.isNotEmpty &&
         report.reporterUid != report.targetUserId) {
@@ -391,8 +523,14 @@ class AdminChatService {
           text:
               'Terima kasih atas laporan Anda (${report.shortCode}) di ${report.roomName}. Tim Admin SOLEA telah menindaklanjuti laporan tersebut ($actionTitle).',
         );
-      } catch (_) {}
+      } catch (e) {
+        warnings.add(
+          'Pemberitahuan ke pelapor gagal terkirim (${_describeError(e)}).',
+        );
+      }
     }
+
+    return ModerationResult(warnings: warnings);
   }
 
   /// Stream pengumuman resmi untuk suatu komunitas.
