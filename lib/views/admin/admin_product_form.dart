@@ -117,12 +117,13 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AdminTheme.of(context);
     final cats = <String>{..._categories, _category}.toList();
     final width = math.min(500.0, MediaQuery.of(context).size.width - 80);
 
     return AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
+      backgroundColor: palette.card,
+      surfaceTintColor: Colors.transparent,
       title: Text(
         widget.product == null ? 'Tambah produk' : 'Edit produk',
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
@@ -156,15 +157,15 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                         shape: const StadiumBorder(),
                         label: Text(c),
                         selected: _category == c,
-                        selectedColor: AdminColors.orange,
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: AdminColors.line),
+                        selectedColor: palette.accent,
+                        backgroundColor: palette.card,
+                        side: BorderSide(color: palette.line),
                         labelStyle: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: _category == c
-                              ? Colors.white
-                              : AdminColors.ink,
+                              ? palette.onAccent
+                              : palette.ink,
                         ),
                         onSelected: (_) => setState(() => _category = c),
                       ),
@@ -187,10 +188,9 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                             ],
                             decoration:
                                 const InputDecoration(hintText: '750000'),
-                            validator: (v) =>
-                                (int.tryParse(v ?? '') ?? 0) > 0
-                                    ? null
-                                    : 'Isi harga',
+                            validator: (v) => (int.tryParse(v ?? '') ?? 0) > 0
+                                ? null
+                                : 'Isi harga',
                           ),
                         ],
                       ),
@@ -207,8 +207,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,
                             ],
-                            decoration:
-                                const InputDecoration(hintText: '20'),
+                            decoration: const InputDecoration(hintText: '20'),
                             validator: (v) => int.tryParse(v ?? '') == null
                                 ? 'Isi stok'
                                 : null,
@@ -264,8 +263,8 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
                   const SizedBox(height: 12),
                   Text(
                     _error!,
-                    style: const TextStyle(
-                      color: AdminColors.red,
+                    style: TextStyle(
+                      color: palette.red,
                       fontSize: 13,
                     ),
                   ),
@@ -278,19 +277,19 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context, false),
-          style: TextButton.styleFrom(foregroundColor: AdminColors.muted),
+          style: TextButton.styleFrom(foregroundColor: palette.muted),
           child: const Text('Batal'),
         ),
         FilledButton(
           onPressed: _saving ? null : _save,
           style: adminPrimaryStyle(height: 42),
           child: _saving
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: palette.onAccent,
                   ),
                 )
               : const Text('Simpan'),

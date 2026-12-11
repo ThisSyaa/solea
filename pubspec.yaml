@@ -1,5 +1,5 @@
-name: demo
-description: "A new Flutter project."
+name: solea
+description: "SOLEA — Aplikasi e-commerce sneakers berbasis Flutter dengan Firebase Authentication dan Cloud Firestore."
 publish_to: "none"
 
 version: 1.0.0+1

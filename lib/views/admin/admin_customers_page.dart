@@ -75,6 +75,7 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final customers = widget.customers;
     final orders = widget.orders;
 
@@ -82,8 +83,8 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
         customers == null && widget.customersError == null;
     final waitingOrders = orders == null && widget.ordersError == null;
     if (waitingCustomers || waitingOrders) {
-      return const Center(
-        child: CircularProgressIndicator(color: AdminColors.orange),
+      return Center(
+        child: CircularProgressIndicator(color: p.accent),
       );
     }
 
@@ -145,7 +146,8 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                 'memesan.',
               ),
             if (orders == null)
-              _notice('Data pesanan tidak bisa dibaca, statistik belanja kosong.'),
+              _notice(
+                  'Data pesanan tidak bisa dibaca, statistik belanja kosong.'),
             Row(
               children: [
                 Expanded(
@@ -184,14 +186,14 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                     showCheckmark: false,
                     shape: const StadiumBorder(),
                     selected: _filter == f,
-                    selectedColor: AdminColors.orange,
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: AdminColors.line),
+                    selectedColor: p.accent,
+                    backgroundColor: p.card,
+                    side: BorderSide(color: p.line),
                     label: Text('$f (${countFor(f)})'),
                     labelStyle: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: _filter == f ? Colors.white : AdminColors.ink,
+                      color: _filter == f ? p.onAccent : p.ink,
                     ),
                     onSelected: (_) => setState(() => _filter = f),
                   ),
@@ -208,25 +210,25 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: p.card,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AdminColors.line),
+                      border: Border.all(color: p.line),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.swap_vert_rounded,
                           size: 18,
-                          color: AdminColors.ink,
+                          color: p.ink,
                         ),
                         const SizedBox(width: 6),
                         Text(
                           _sortLabels[_sort]!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AdminColors.ink,
+                            color: p.ink,
                           ),
                         ),
                       ],
@@ -255,8 +257,7 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                   children: [
                     if (wide) _headerRow(),
                     for (var i = 0; i < shown.length; i++) ...[
-                      if (i > 0 || wide)
-                        const Divider(height: 1, color: AdminColors.line),
+                      if (i > 0 || wide) Divider(height: 1, color: p.line),
                       _row(shown[i], wide),
                     ],
                   ],
@@ -268,44 +269,50 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
     );
   }
 
-  Widget _notice(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: AdminCard(
-          color: AdminColors.peachSoft,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.info_outline_rounded,
-                size: 18,
-                color: AdminColors.orange,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AdminColors.ink,
-                    height: 1.4,
-                  ),
+  Widget _notice(String text) {
+    final p = AdminTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AdminCard(
+        color: p.accentSoft,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 18,
+              color: p.accent,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: p.ink,
+                  height: 1.4,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
-  Widget _h(String text) => Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          letterSpacing: 0.8,
-          fontWeight: FontWeight.w700,
-          color: AdminColors.muted,
-        ),
-      );
+  Widget _h(String text) {
+    final p = AdminTheme.of(context);
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 0.8,
+        fontWeight: FontWeight.w700,
+        color: p.muted,
+      ),
+    );
+  }
 
   Widget _headerRow() {
     return Padding(
@@ -327,6 +334,7 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
   String _orDash(String s) => s.trim().isEmpty ? '-' : s.trim();
 
   Widget _row(CustomerRow r, bool wide) {
+    final p = AdminTheme.of(context);
     final c = r.customer;
     final sub = c.email.isNotEmpty
         ? c.email
@@ -350,10 +358,10 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                     c.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -383,9 +391,9 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                   _orDash(c.phone),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -393,9 +401,9 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                 flex: 1,
                 child: Text(
                   '${r.orderCount}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -405,10 +413,10 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
                   rupiah(r.spent),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -423,9 +431,9 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
               ),
             ],
             const SizedBox(width: 8),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
-              color: AdminColors.muted,
+              color: p.muted,
             ),
           ],
         ),
@@ -447,12 +455,13 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return AdminCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: AdminColors.orange),
+          Icon(icon, size: 20, color: p.accent),
           const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -460,10 +469,10 @@ class _SummaryCard extends StatelessWidget {
             child: Text(
               value,
               maxLines: 1,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
-                color: AdminColors.ink,
+                color: p.ink,
               ),
             ),
           ),

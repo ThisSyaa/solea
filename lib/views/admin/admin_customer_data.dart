@@ -31,7 +31,6 @@ class CustomerRow {
       );
 }
 
-
 List<CustomerRow> buildCustomerRows(
   List<AdminCustomer> customers,
   List<AdminOrder> orders,
@@ -81,13 +80,14 @@ class CustomerAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return CircleAvatar(
       radius: size / 2,
-      backgroundColor: AdminColors.peach,
+      backgroundColor: p.accentMedium,
       child: Text(
         initial,
         style: TextStyle(
-          color: AdminColors.orange,
+          color: p.accent,
           fontWeight: FontWeight.w700,
           fontSize: size * 0.4,
         ),

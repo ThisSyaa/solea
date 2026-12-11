@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/app_network_image.dart';
 import '../../controllers/product_controller.dart';
 import '../../controllers/wishlist_controller.dart';
@@ -127,9 +128,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
   }
 
   Future<void> _openProduct(Product product) async {
-        await Navigator.of(context).pushNamed<void>(
-      AppRoutes.product(product),
-    );
+    await Navigator.of(context).pushNamed<void>(AppRoutes.product(product));
 
     if (mounted) {
       setState(() {});
@@ -285,11 +284,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
         const SizedBox(height: 7),
         Text(
           subtitle,
-          style: TextStyle(
-            color: context.muted,
-            fontSize: 13,
-            height: 1.6,
-          ),
+          style: TextStyle(color: context.muted, fontSize: 13, height: 1.6),
         ),
       ],
     );
@@ -364,9 +359,7 @@ class _AllProductsPageState extends State<AllProductsPage> {
             label: Text(category),
             selectedColor: context.forest,
             backgroundColor: context.card,
-            side: BorderSide(
-              color: isActive ? context.forest : context.line,
-            ),
+            side: BorderSide(color: isActive ? context.forest : context.line),
             labelStyle: TextStyle(
               color: isActive ? context.onForest : context.muted,
               fontSize: 12,
@@ -697,9 +690,35 @@ class _CompactProductCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       Container(
-                        color: context.pick(const Color(0xFFECE9E1), const Color(0xFF2B312E)),
+                        color: context.pick(
+                          const Color(0xFFECE9E1),
+                          const Color(0xFF2B312E),
+                        ),
                         child: AppNetworkImage(imageUrl: product.imageUrl),
                       ),
+                      if (product.isOutOfStock)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.danger,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Stok Habis',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: context.onDanger,
+                              ),
+                            ),
+                          ),
+                        ),
 
                       Positioned(
                         top: 7,

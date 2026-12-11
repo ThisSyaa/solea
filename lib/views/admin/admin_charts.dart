@@ -77,6 +77,7 @@ class _RevenueChartState extends State<RevenueChart> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AdminTheme.of(context);
     return LayoutBuilder(
       builder: (context, box) {
         return MouseRegion(
@@ -93,6 +94,7 @@ class _RevenueChartState extends State<RevenueChart> {
                 revenue: widget.revenue,
                 orders: widget.orders,
                 hover: _hover,
+                palette: palette,
               ),
             ),
           ),
@@ -112,12 +114,14 @@ class _RevenuePainter extends CustomPainter {
   final List<double> revenue;
   final List<double> orders;
   final int? hover;
+  final AdminPalette palette;
 
   _RevenuePainter({
     required this.days,
     required this.revenue,
     required this.orders,
     required this.hover,
+    required this.palette,
   });
 
   double _niceStep(double v) {
@@ -157,7 +161,7 @@ class _RevenuePainter extends CustomPainter {
 
     // Grid + label sumbu Y
     final gridPaint = Paint()
-      ..color = AdminColors.line
+      ..color = palette.line
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
     for (var i = 0; i <= 4; i++) {
@@ -171,7 +175,7 @@ class _RevenuePainter extends CustomPainter {
         3,
         4,
       );
-      final tp = _tp(compactRp(step * i), 10.5, AdminColors.muted);
+      final tp = _tp(compactRp(step * i), 10.5, palette.muted);
       tp.paint(canvas, Offset(plot.left - 8 - tp.width, y - tp.height / 2));
     }
 
@@ -182,7 +186,7 @@ class _RevenuePainter extends CustomPainter {
     final every = n <= 9 ? 1 : (n / 8).ceil();
     final fmt = DateFormat('d MMM', 'id_ID');
     for (var i = 0; i < n; i += every) {
-      final tp = _tp(fmt.format(days[i]), 10.5, AdminColors.muted);
+      final tp = _tp(fmt.format(days[i]), 10.5, palette.muted);
       tp.paint(canvas, Offset(xAt(i) - tp.width / 2, plot.bottom + 10));
     }
 
@@ -212,7 +216,10 @@ class _RevenuePainter extends CustomPainter {
         math.min(plot.right, hx + bw / 2),
         plot.bottom,
       );
-      canvas.drawRect(band, Paint()..color = const Color(0x14FF8A00));
+      canvas.drawRect(
+        band,
+        Paint()..color = palette.accent.withValues(alpha: 0.10),
+      );
     }
 
     // Garis
@@ -221,7 +228,7 @@ class _RevenuePainter extends CustomPainter {
         canvas,
         _smooth(ordPts),
         Paint()
-          ..color = AdminColors.orangeLight
+          ..color = palette.accentLight
           ..strokeWidth = 1.8
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round,
@@ -231,7 +238,7 @@ class _RevenuePainter extends CustomPainter {
       canvas.drawPath(
         _smooth(revPts),
         Paint()
-          ..color = AdminColors.orange
+          ..color = palette.accent
           ..strokeWidth = 2.4
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
@@ -241,19 +248,19 @@ class _RevenuePainter extends CustomPainter {
       canvas.drawCircle(
         revPts.first,
         4,
-        Paint()..color = AdminColors.orange,
+        Paint()..color = palette.accent,
       );
     }
 
     // Titik + tooltip
     if (h != null && h < n) {
       final p = revPts[h];
-      canvas.drawCircle(p, 5, Paint()..color = Colors.white);
+      canvas.drawCircle(p, 5, Paint()..color = palette.card);
       canvas.drawCircle(
         p,
         5,
         Paint()
-          ..color = AdminColors.orange
+          ..color = palette.accent
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
       );
@@ -261,15 +268,15 @@ class _RevenuePainter extends CustomPainter {
       final t1 = _tp(
         'Pendapatan · ${fmt.format(days[h])}',
         10,
-        AdminColors.muted,
+        palette.muted,
       );
       final t2 = _tp(
         rupiah(revenue[h].round()),
         13,
-        AdminColors.ink,
+        palette.ink,
         weight: FontWeight.w700,
       );
-      final t3 = _tp('${orders[h].round()} pesanan', 10, AdminColors.muted);
+      final t3 = _tp('${orders[h].round()} pesanan', 10, palette.muted);
 
       final w = math.max(t1.width, math.max(t2.width, t3.width)) + 20;
       const hh = 62.0;
@@ -288,7 +295,14 @@ class _RevenuePainter extends CustomPainter {
         6,
         false,
       );
-      canvas.drawRRect(rr, Paint()..color = Colors.white);
+      canvas.drawRRect(rr, Paint()..color = palette.card);
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..color = palette.line
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
       t1.paint(canvas, Offset(left + 10, top + 8));
       t2.paint(canvas, Offset(left + 10, top + 22));
       t3.paint(canvas, Offset(left + 10, top + 42));
@@ -321,11 +335,17 @@ class DonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AdminTheme.of(context);
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _DonutPainter(values: values, colors: colors, stroke: stroke),
+        painter: _DonutPainter(
+          values: values,
+          colors: colors,
+          stroke: stroke,
+          emptyColor: palette.accentSoft,
+        ),
         child: Center(child: center),
       ),
     );
@@ -336,11 +356,13 @@ class _DonutPainter extends CustomPainter {
   final List<double> values;
   final List<Color> colors;
   final double stroke;
+  final Color emptyColor;
 
   _DonutPainter({
     required this.values,
     required this.colors,
     required this.stroke,
+    required this.emptyColor,
   });
 
   @override
@@ -356,7 +378,7 @@ class _DonutPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     if (total <= 0) {
-      canvas.drawCircle(center, radius, paint..color = AdminColors.peachSoft);
+      canvas.drawCircle(center, radius, paint..color = emptyColor);
       return;
     }
 
@@ -406,9 +428,15 @@ class GaugeChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AdminTheme.of(context);
     return CustomPaint(
       size: Size(width, width / 2 + stroke / 2 + 4),
-      painter: _GaugePainter(progress: progress, stroke: stroke),
+      painter: _GaugePainter(
+        progress: progress,
+        stroke: stroke,
+        trackColor: palette.accentSoft,
+        progressColor: palette.accent,
+      ),
     );
   }
 }
@@ -416,8 +444,15 @@ class GaugeChart extends StatelessWidget {
 class _GaugePainter extends CustomPainter {
   final double progress;
   final double stroke;
+  final Color trackColor;
+  final Color progressColor;
 
-  _GaugePainter({required this.progress, required this.stroke});
+  _GaugePainter({
+    required this.progress,
+    required this.stroke,
+    required this.trackColor,
+    required this.progressColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -429,7 +464,7 @@ class _GaugePainter extends CustomPainter {
     );
 
     final track = Paint()
-      ..color = const Color(0xFFFFE9D2)
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
@@ -438,7 +473,7 @@ class _GaugePainter extends CustomPainter {
     final p = progress.clamp(0.0, 1.0).toDouble();
     if (p > 0) {
       final prog = Paint()
-        ..color = AdminColors.orange
+        ..color = progressColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;
@@ -448,5 +483,8 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GaugePainter old) =>
-      old.progress != progress || old.stroke != stroke;
+      old.progress != progress ||
+      old.stroke != stroke ||
+      old.trackColor != trackColor ||
+      old.progressColor != progressColor;
 }

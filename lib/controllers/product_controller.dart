@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -17,19 +18,10 @@ class ProductController {
     'Training',
   ];
 
-  /// Daftar produk yang dipakai seluruh halaman.
-  /// Awalnya berisi data lokal (cadangan), lalu diganti data dari API
   static List<Product> products = _fallbackProducts;
 
   static bool loadedFromApi = false;
 
-  /// Panggil sekali di main() sebelum runApp().
-  /// Urutan sumber data:
-  ///   0. Firestore `products`       (dikelola dari panel admin)
-  ///   1. assets/data/products.json  (katalog hasil generate dari Pexels)
-  ///   2. DummyJSON API              (kalau file di atas tidak ada)
-  ///   3. Data lokal                 (cadangan terakhir)
-  /// Sumber 0 dilewati kalau koleksinya kosong atau tidak bisa dibaca.
   static Future<void> load() async {
     final fromDb = await _loadFromFirestore();
     if (fromDb.isNotEmpty) {
@@ -59,14 +51,11 @@ class ProductController {
         loadedFromApi = true;
       }
     } catch (_) {
-      // API gagal -> tetap pakai data lokal.
       products = _fallbackProducts;
       loadedFromApi = false;
     }
   }
 
-  /// Membaca katalog dari Firestore. Mengembalikan daftar kosong kalau
-  /// koleksi kosong, jaringan gagal, atau Firestore Rules menolak baca.
   static Future<List<Product>> _loadFromFirestore() async {
     try {
       final snap = await FirebaseFirestore.instance
@@ -77,20 +66,22 @@ class ProductController {
       int order(Map<String, dynamic> d) =>
           (d['sortIndex'] as num?)?.toInt() ?? 1 << 30;
 
-      final docs = snap.docs
-          .map((d) => d.data())
-          .where((d) => (d['name']?.toString() ?? '').trim().isNotEmpty)
+      final entries = snap.docs
+          .map((d) => MapEntry(d.id, d.data()))
+          .where((e) => (e.value['name']?.toString() ?? '').trim().isNotEmpty)
           .toList()
         ..sort((a, b) {
-          final byOrder = order(a).compareTo(order(b));
+          final byOrder = order(a.value).compareTo(order(b.value));
           if (byOrder != 0) return byOrder;
-          return a['name']
+          return a.value['name']
               .toString()
               .toLowerCase()
-              .compareTo(b['name'].toString().toLowerCase());
+              .compareTo(b.value['name'].toString().toLowerCase());
         });
 
-      return docs.map(Product.fromFirestore).toList();
+      return entries
+          .map((e) => Product.fromFirestore(e.value, id: e.key))
+          .toList();
     } catch (_) {
       return const [];
     }
@@ -101,14 +92,57 @@ class ProductController {
     return products.where((p) => p.category == category).toList();
   }
 
-  // ----------------------------------------------------------
-  // Data lokal lama (cadangan kalau API tidak bisa diakses)
-  // ----------------------------------------------------------
+  static Product? findProduct({String id = '', String name = ''}) {
+    if (id.isNotEmpty) {
+      for (final p in products) {
+        if (p.id == id) return p;
+      }
+    }
+    if (name.isNotEmpty) {
+      for (final p in products) {
+        if (p.name == name) return p;
+      }
+    }
+    return null;
+  }
+
+  static int availableStockFor(Product product) {
+    final latest = findProduct(id: product.id, name: product.name);
+    return latest?.stock ?? product.stock;
+  }
+
+  /// Menyesuaikan stok di memori lokal agar tampilan langsung sinkron
+  /// setelah transaksi checkout atau pembatalan berhasil.
+  static void adjustLocalStock({
+    String id = '',
+    String name = '',
+    required int delta,
+  }) {
+    final updated = <Product>[];
+    var changed = false;
+
+    for (final p in products) {
+      final matchesById = id.isNotEmpty && p.id == id;
+      final matchesByName = name.isNotEmpty && p.name == name;
+      if (matchesById || matchesByName) {
+        changed = true;
+        updated.add(p.copyWith(stock: math.max(0, p.stock + delta)));
+      } else {
+        updated.add(p);
+      }
+    }
+
+    if (changed) {
+      products = updated;
+    }
+  }
+
   static const _fallbackProducts = <Product>[
     Product(
       name: 'Air Runner Pro',
       category: 'Running',
       price: 1299000,
+      stock: 20,
       rating: 4.9,
       imageUrl:
           'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85',
@@ -119,6 +153,7 @@ class ProductController {
       name: 'Street Classic',
       category: 'Lifestyle',
       price: 899000,
+      stock: 20,
       rating: 4.8,
       imageUrl:
           'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=85',
@@ -129,6 +164,7 @@ class ProductController {
       name: 'Court Vision',
       category: 'Basketball',
       price: 1049000,
+      stock: 20,
       rating: 4.7,
       imageUrl:
           'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=900&q=85',
@@ -139,6 +175,7 @@ class ProductController {
       name: 'Urban White',
       category: 'Casual',
       price: 749000,
+      stock: 20,
       rating: 4.8,
       imageUrl:
           'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=900&q=85',
@@ -149,6 +186,7 @@ class ProductController {
       name: 'Trail Max',
       category: 'Outdoor',
       price: 1499000,
+      stock: 20,
       rating: 4.9,
       imageUrl:
           'https://images.unsplash.com/photo-1518002171953-a080ee817e1f?auto=format&fit=crop&w=900&q=85',
@@ -159,6 +197,7 @@ class ProductController {
       name: 'Daily Flex',
       category: 'Training',
       price: 999000,
+      stock: 20,
       rating: 4.6,
       imageUrl:
           'https://images.unsplash.com/photo-1520256862855-398228c41684?auto=format&fit=crop&w=900&q=85',
@@ -169,6 +208,7 @@ class ProductController {
       name: 'Daily Flex 2',
       category: 'Training',
       price: 1059000,
+      stock: 20,
       rating: 4.7,
       imageUrl:
           'https://images.unsplash.com/photo-1554138390-1f2c0d18b3b1?auto=format&fit=crop&w=900&q=85',
@@ -179,6 +219,7 @@ class ProductController {
       name: 'Daily Flex 3',
       category: 'Training',
       price: 1129000,
+      stock: 20,
       rating: 4.8,
       imageUrl:
           'https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=900&q=85',

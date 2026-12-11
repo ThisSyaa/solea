@@ -1,139 +1,70 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'admin_theme.dart';
 
-const kOrderStatuses = ['Diproses', 'Dikirim', 'Selesai', 'Dibatalkan'];
+const List<String> kOrderStatuses = [
+  'Diproses',
+  'Dikirim',
+  'Selesai',
+  'Dibatalkan',
+];
 
-String rupiah(int value) => NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp ',
-      decimalDigits: 0,
-    ).format(value);
+const TextStyle kCardTitle = TextStyle(
+  fontSize: 16,
+  fontWeight: FontWeight.w700,
+);
 
-/// 2500000 -> "2,5jt", 750000 -> "750rb"
-String compactRp(num v) {
-  String fmt(double x) {
-    var s = x.toStringAsFixed(1);
-    if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
-    return s.replaceAll('.', ',');
-  }
+const TextStyle kMutedText = TextStyle(
+  fontSize: 12.5,
+  color: Color(0xFF7A8682),
+);
 
-  final a = v.abs();
-  if (a >= 1000000000) return '${fmt(v / 1000000000)}M';
-  if (a >= 1000000) return '${fmt(v / 1000000)}jt';
-  if (a >= 1000) return '${fmt(v / 1000)}rb';
-  return v.toStringAsFixed(0);
-}
-
-String formatDate(DateTime d) =>
-    DateFormat('d MMM yyyy, HH:mm', 'id_ID').format(d);
-
-(Color, Color) statusColors(String status) {
-  switch (status) {
-    case 'Dikirim':
-      return (AdminColors.blueBg, AdminColors.blue);
-    case 'Selesai':
-      return (AdminColors.greenBg, AdminColors.green);
-    case 'Dibatalkan':
-      return (AdminColors.redBg, AdminColors.red);
-    default: // Diproses
-      return (AdminColors.peach, const Color(0xFFB85E00));
-  }
-}
-
-class StatusChip extends StatelessWidget {
-  final String status;
-  final bool dropdown;
-
-  const StatusChip(this.status, {super.key, this.dropdown = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = statusColors(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            status,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: fg,
-            ),
-          ),
-          if (dropdown) ...[
-            const SizedBox(width: 2),
-            Icon(Icons.expand_more, size: 16, color: fg),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Badge persen kecil (hijau / merah).
-class Pill extends StatelessWidget {
-  final String text;
-  final bool good;
-
-  const Pill(this.text, {super.key, this.good = true});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: good ? AdminColors.greenBg : AdminColors.redBg,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          color: good ? AdminColors.green : AdminColors.red,
-        ),
-      ),
-    );
-  }
-}
-
-/// Teks perubahan persen: hijau kalau naik, merah kalau turun.
-class DeltaText extends StatelessWidget {
-  final double? value;
-
-  const DeltaText(this.value, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final v = value;
-    if (v == null) {
-      return const Text(
-        '—',
-        style: TextStyle(fontSize: 11, color: AdminColors.muted),
-      );
+String rupiah(num amount) {
+  final value = amount.round();
+  final negative = value < 0;
+  final digits = value.abs().toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) {
+      buf.write('.');
     }
-    final up = v >= 0;
-    return Text(
-      '${up ? '+' : ''}${v.toStringAsFixed(2)}%',
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: up ? AdminColors.green : AdminColors.red,
-      ),
-    );
+    buf.write(digits[i]);
   }
+  return '${negative ? '-' : ''}Rp ${buf.toString()}';
 }
 
-/// Kartu lembut tanpa border.
+String compactRp(num amount) {
+  final v = amount.toDouble();
+  if (v >= 1000000000) {
+    return 'Rp ${(v / 1000000000).toStringAsFixed(1)} M';
+  }
+  if (v >= 1000000) {
+    final jt = v / 1000000;
+    return 'Rp ${jt % 1 == 0 ? jt.toStringAsFixed(0) : jt.toStringAsFixed(1)} jt';
+  }
+  if (v >= 1000) {
+    return 'Rp ${(v / 1000).round()} rb';
+  }
+  return 'Rp ${v.round()}';
+}
+
+String formatDate(DateTime dt) {
+  return DateFormat('d MMM yyyy, HH:mm', 'id_ID').format(dt);
+}
+
+ButtonStyle adminPrimaryStyle({double? height}) {
+  return FilledButton.styleFrom(
+    backgroundColor: AdminTheme.forestGreen,
+    foregroundColor: Colors.white,
+    minimumSize: height != null ? Size(0, height) : null,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    ),
+  );
+}
+
 class AdminCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -148,11 +79,15 @@ class AdminCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color ?? AdminColors.card,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
+    final p = AdminTheme.of(context);
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color ?? p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.line),
+      ),
+      child: child,
     );
   }
 }
@@ -161,44 +96,155 @@ class AdminThumb extends StatelessWidget {
   final String url;
   final double size;
 
-  const AdminThumb({super.key, required this.url, this.size = 46});
+  const AdminThumb({
+    super.key,
+    required this.url,
+    this.size = 46,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Icon(
-      Icons.image_outlined,
-      color: AdminColors.muted,
-      size: size * 0.45,
-    );
-
+    final p = AdminTheme.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
         width: size,
         height: size,
-        color: Colors.white,
-        alignment: Alignment.center,
-        child: url.isEmpty
-            ? fallback
-            : CachedNetworkImage(
-                imageUrl: url,
-                width: size,
-                height: size,
+        color: p.accentSoft,
+        child: url.trim().isEmpty
+            ? Icon(Icons.image_outlined, size: size * 0.45, color: p.muted)
+            : Image.network(
+                url,
                 fit: BoxFit.cover,
-                errorWidget: (_, _, _) => fallback,
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.broken_image_outlined,
+                  size: size * 0.45,
+                  color: p.muted,
+                ),
               ),
       ),
     );
   }
 }
 
-ButtonStyle adminPrimaryStyle({double height = 44}) {
-  return FilledButton.styleFrom(
-    backgroundColor: AdminColors.orange,
-    foregroundColor: Colors.white,
-    minimumSize: Size(0, height),
-    padding: const EdgeInsets.symmetric(horizontal: 18),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: const TextStyle(fontWeight: FontWeight.w600),
-  );
+class StatusChip extends StatelessWidget {
+  final String status;
+  final bool dropdown;
+
+  const StatusChip(
+    this.status, {
+    super.key,
+    this.dropdown = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
+    final s = status.trim().toLowerCase();
+
+    final (Color bg, Color fg) = switch (s) {
+      'selesai' || 'completed' || 'aktif' || 'active' => (p.greenBg, p.green),
+      'dibatalkan' || 'cancelled' || 'ditolak' => (p.redBg, p.red),
+      'dikirim' || 'diproses' => (p.accentMedium, p.accent),
+      _ => (p.accentSoft, p.accent),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            status,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+          if (dropdown) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.expand_more_rounded, size: 15, color: fg),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class Pill extends StatelessWidget {
+  final String text;
+  final bool good;
+
+  const Pill(
+    this.text, {
+    super.key,
+    this.good = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: good ? p.greenBg : p.redBg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: good ? p.green : p.red,
+        ),
+      ),
+    );
+  }
+}
+
+class DeltaText extends StatelessWidget {
+  final double? delta;
+
+  const DeltaText(this.delta, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
+    final d = delta;
+    if (d == null) {
+      return Text(
+        '-',
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: p.muted,
+        ),
+      );
+    }
+    final up = d >= 0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          up ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+          size: 14,
+          color: up ? p.green : p.red,
+        ),
+        const SizedBox(width: 2),
+        Text(
+          '${up ? '+' : ''}${d.toStringAsFixed(1)}%',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: up ? p.green : p.red,
+          ),
+        ),
+      ],
+    );
+  }
 }

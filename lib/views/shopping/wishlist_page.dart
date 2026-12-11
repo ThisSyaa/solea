@@ -12,7 +12,6 @@ import '../../core/home_button.dart';
 import '../../models/product.dart';
 import '../../core/breakpoints.dart';
 
-
 Color _categoryColor(BuildContext context, String category) {
   switch (category.toLowerCase()) {
     case 'running':
@@ -84,7 +83,9 @@ class _WishlistPageState extends State<WishlistPage> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Hapus semua wishlist?'),
-          content: Text('${controller.count} sepatu akan dihapus dari wishlist.'),
+          content: Text(
+            '${controller.count} sepatu akan dihapus dari wishlist.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -108,6 +109,11 @@ class _WishlistPageState extends State<WishlistPage> {
   }
 
   Future<void> _addToCart(Product product) async {
+    if (product.isOutOfStock) {
+      _snack('Stok ${product.name} sedang habis.');
+      return;
+    }
+
     final size = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: context.card,
@@ -120,7 +126,11 @@ class _WishlistPageState extends State<WishlistPage> {
 
     if (size == null || !mounted) return;
 
-    CartController.instance.add(product, size);
+    final error = CartController.instance.add(product, size);
+    if (error != null) {
+      _snack(error);
+      return;
+    }
 
     _snack(
       '${product.name} (size $size) masuk ke keranjang.',
@@ -189,7 +199,9 @@ class _WishlistPageState extends State<WishlistPage> {
               const maxContentWidth = 1180.0;
               const gap = 16.0;
 
-              final basePadding = constraints.maxWidth < Bp.compact ? 16.0 : 24.0;
+              final basePadding = constraints.maxWidth < Bp.compact
+                  ? 16.0
+                  : 24.0;
               final centered = (constraints.maxWidth - maxContentWidth) / 2;
               final side = centered > basePadding ? centered : basePadding;
 
@@ -197,8 +209,8 @@ class _WishlistPageState extends State<WishlistPage> {
               final columns = inner >= 900
                   ? 4
                   : inner >= 600
-                      ? 3
-                      : 2;
+                  ? 3
+                  : 2;
               final cardWidth = (inner - gap * (columns - 1)) / columns;
 
               return CustomScrollView(
@@ -262,7 +274,7 @@ class _WishlistPageState extends State<WishlistPage> {
                           scrollDirection: Axis.horizontal,
                           padding: EdgeInsets.symmetric(horizontal: side),
                           itemCount: categories.length + 1,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (context, i) {
                             if (i == 0) {
                               return _FilterChip(
@@ -564,6 +576,31 @@ class _WishlistCardState extends State<_WishlistCard>
                                         ),
                                       ),
                                     ),
+                                    if (product.isOutOfStock)
+                                      Positioned(
+                                        top: 8,
+                                        left: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: context.danger,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Stok Habis',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: context.onDanger,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     Positioned(
                                       left: 0,
                                       right: 0,
@@ -597,9 +634,7 @@ class _WishlistCardState extends State<_WishlistCard>
                                     Positioned(
                                       top: 8,
                                       right: 8,
-                                      child: _HeartButton(
-                                        onTap: _handleRemove,
-                                      ),
+                                      child: _HeartButton(onTap: _handleRemove),
                                     ),
                                   ],
                                 ),
@@ -642,7 +677,10 @@ class _WishlistCardState extends State<_WishlistCard>
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: context.pick(const Color(0xFFFFF4DC), const Color(0xFF2B2A22)),
+                                    color: context.pick(
+                                      const Color(0xFFFFF4DC),
+                                      const Color(0xFF2B2A22),
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Row(
@@ -658,7 +696,10 @@ class _WishlistCardState extends State<_WishlistCard>
                                         product.rating.toString(),
                                         style: TextStyle(
                                           fontSize: 11.5,
-                                          color: context.pick(const Color(0xFF7A5A12), const Color(0xFFE5C071)),
+                                          color: context.pick(
+                                            const Color(0xFF7A5A12),
+                                            const Color(0xFFE5C071),
+                                          ),
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -674,14 +715,15 @@ class _WishlistCardState extends State<_WishlistCard>
                               width: double.infinity,
                               height: 40,
                               child: FilledButton.icon(
-                                onPressed: widget.onAddToCart,
+                                onPressed: product.isOutOfStock ? null : widget.onAddToCart,
                                 style: FilledButton.styleFrom(
                                   // Saat kartu di-hover, tombol ikut warna kategori.
                                   backgroundColor: lifted
                                       ? accent
                                       : context.forest,
-                                  foregroundColor:
-                                      lifted ? Colors.white : context.onForest,
+                                  foregroundColor: lifted
+                                      ? Colors.white
+                                      : context.onForest,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                   ),
@@ -693,16 +735,14 @@ class _WishlistCardState extends State<_WishlistCard>
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
-                                icon: const Icon(
-                                  Icons.shopping_bag_outlined,
-                                  size: 17,
+                                icon: Icon(
+                                  product.isOutOfStock
+                                      ? Icons.remove_shopping_cart_outlined
+                                      : Icons.add_shopping_cart_outlined,
+                                  size: 16,
                                 ),
                                 label: Text(
-                                  widget.compact
-                                      ? 'Keranjang'
-                                      : 'Tambah ke keranjang',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  product.isOutOfStock ? 'Stok Habis' : 'Tambah ke Keranjang',
                                 ),
                               ),
                             ),
@@ -790,9 +830,7 @@ class _HeartButtonState extends State<_HeartButton> {
                     : context.card.withValues(alpha: 0.94),
               ),
               child: Icon(
-                _hover
-                    ? Icons.heart_broken_rounded
-                    : Icons.favorite_rounded,
+                _hover ? Icons.heart_broken_rounded : Icons.favorite_rounded,
                 size: 17,
                 color: _hover ? context.onDanger : context.danger,
               ),
@@ -938,14 +976,15 @@ class _WishlistEmptyState extends State<_WishlistEmpty>
                     child: SizedBox(
                       width: 230,
                       height: 170,
-                      child: CustomPaint(painter: _EmptyWishlistPainter(
-                        _loop,
-                        inkColor: context.ink,
-                        forestColor: context.forest,
-                        roseColor: context.danger,
-                        fillColor: context.card,
+                      child: CustomPaint(
+                        painter: _EmptyWishlistPainter(
+                          _loop,
+                          inkColor: context.ink,
+                          forestColor: context.forest,
+                          roseColor: context.danger,
+                          fillColor: context.card,
+                        ),
                       ),
-                    ),
                     ),
                   ),
                 ),

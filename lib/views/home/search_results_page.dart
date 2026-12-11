@@ -1,4 +1,5 @@
 import '../../core/app_network_image.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../controllers/wishlist_controller.dart';
@@ -41,9 +42,7 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
 
   void _searchAgain(String query) {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => SearchResultsPage(query: query),
-      ),
+      MaterialPageRoute<void>(builder: (_) => SearchResultsPage(query: query)),
     );
   }
 
@@ -113,10 +112,7 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
                   IconButton(
                     tooltip: 'Kembali',
                     onPressed: () => Navigator.of(context).maybePop(),
-                    icon: Icon(
-                      Icons.arrow_back_rounded,
-                      color: context.ink,
-                    ),
+                    icon: Icon(Icons.arrow_back_rounded, color: context.ink),
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -140,10 +136,14 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final maxWidth = constraints.maxWidth > 1200 ? 1180.0 : 1000.0;
-                  final basePadding = constraints.maxWidth < Bp.compact ? 16.0 : 24.0;
-                  final sidePadding = (constraints.maxWidth - maxWidth) / 2 >
-                          basePadding
+                  final maxWidth = constraints.maxWidth > 1200
+                      ? 1180.0
+                      : 1000.0;
+                  final basePadding = constraints.maxWidth < Bp.compact
+                      ? 16.0
+                      : 24.0;
+                  final sidePadding =
+                      (constraints.maxWidth - maxWidth) / 2 > basePadding
                       ? (constraints.maxWidth - maxWidth) / 2
                       : basePadding;
 
@@ -222,9 +222,7 @@ class _SearchResultsPageState extends State<SearchResultsPage> {
                                         fontSize: 13,
                                       ),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          14,
-                                        ),
+                                        borderRadius: BorderRadius.circular(14),
                                       ),
                                     ),
                                 ],
@@ -352,6 +350,29 @@ class _ResultCard extends StatelessWidget {
                         color: context.sand,
                         child: AppNetworkImage(imageUrl: product.imageUrl),
                       ),
+                      if (product.isOutOfStock)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.danger,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Stok Habis',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: context.onDanger,
+                              ),
+                            ),
+                          ),
+                        ),
                       Positioned(
                         top: 8,
                         right: 8,

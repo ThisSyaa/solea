@@ -3,15 +3,16 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../core/app_theme.dart';
+import '../../core/theme_toggle_button.dart';
 import '../../models/admin_models.dart';
 import '../../services/admin_chat_service.dart';
 import '../../services/admin_service.dart';
 import 'admin_chat_moderation_page.dart';
 import 'admin_customers_page.dart';
 import 'admin_dashboard_page.dart';
+import 'admin_discounts_page.dart';
 import 'admin_orders_page.dart';
 import 'admin_products_page.dart';
-import 'admin_discounts_page.dart';
 import 'admin_theme.dart';
 
 class AdminShell extends StatefulWidget {
@@ -173,19 +174,34 @@ class _AdminShellState extends State<AdminShell> {
       future: _adminCheck,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(color: AdminColors.orange),
+          return AdminTheme.wrap(
+            context,
+            Builder(
+              builder: (context) {
+                final p = AdminTheme.of(context);
+                return Scaffold(
+                  backgroundColor: p.bg,
+                  body: Center(
+                    child: CircularProgressIndicator(color: p.accent),
+                  ),
+                );
+              },
             ),
           );
         }
-        if (snap.data != true) return const _AccessDenied();
-        return _layout(context);
+        if (snap.data != true) {
+          return AdminTheme.wrap(context, const _AccessDenied());
+        }
+        return AdminTheme.wrap(
+          context,
+          Builder(builder: (context) => _layout(context)),
+        );
       },
     );
   }
 
   Widget _layout(BuildContext context) {
+    final p = AdminTheme.of(context);
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 900;
@@ -223,43 +239,40 @@ class _AdminShellState extends State<AdminShell> {
           ],
         );
 
-        return AdminTheme.wrap(
-          context,
-          Scaffold(
-            key: _scaffoldKey,
-            backgroundColor: wide ? AdminColors.beige : AdminColors.bg,
-            drawer: wide
-                ? null
-                : Drawer(backgroundColor: AdminColors.sidebar, child: nav),
-            body: wide
-                ? Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: ColoredBox(
-                        color: AdminColors.bg,
-                        child: Row(
-                          children: [
-                            SizedBox(width: 240, child: nav),
-                            Expanded(child: content),
-                          ],
-                        ),
+        return Scaffold(
+          key: _scaffoldKey,
+          backgroundColor: wide ? p.outerBg : p.bg,
+          drawer:
+              wide ? null : Drawer(backgroundColor: p.sidebar, child: nav),
+          body: wide
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: ColoredBox(
+                      color: p.bg,
+                      child: Row(
+                        children: [
+                          SizedBox(width: 240, child: nav),
+                          Expanded(child: content),
+                        ],
                       ),
                     ),
-                  )
-                : SafeArea(
-                    child: ColoredBox(color: AdminColors.bg, child: content),
                   ),
-          ),
+                )
+              : SafeArea(
+                  child: ColoredBox(color: p.bg, child: content),
+                ),
         );
       },
     );
   }
 
   Widget _page() {
+    final p = AdminTheme.of(context);
     if (_index == 2) return AdminProductsPage(query: _query);
     if (_index == 3) {
-    return AdminDiscountsPage(query: _query);
+      return AdminDiscountsPage(query: _query);
     }
     if (_index == 4) {
       return AdminCustomersPage(
@@ -290,7 +303,7 @@ class _AdminShellState extends State<AdminShell> {
             'Pastikan Firestore Rules untuk admin sudah dipasang.\n'
             '$_ordersError',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AdminColors.muted, fontSize: 13),
+            style: TextStyle(color: p.muted, fontSize: 13),
           ),
         ),
       );
@@ -298,8 +311,8 @@ class _AdminShellState extends State<AdminShell> {
 
     final orders = _orders;
     if (orders == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: AdminColors.orange),
+      return Center(
+        child: CircularProgressIndicator(color: p.accent),
       );
     }
 
@@ -328,86 +341,87 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return Container(
-      color: AdminColors.sidebar,
+      color: p.sidebar,
       width: double.infinity,
       height: double.infinity,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
           child: SingleChildScrollView(
-           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 0, 8, 28),
-                child: SoleaLogo(height: 32),
-              ),
-              _NavItem(
-                icon: Icons.grid_view_rounded,
-                label: 'Dashboard',
-                selected: index == 0,
-                onTap: () => onSelect(0),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.shopping_cart_outlined,
-                label: 'Pesanan',
-                selected: index == 1,
-                badge: pending,
-                onTap: () => onSelect(1),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.inventory_2_outlined,
-                label: 'Produk',
-                selected: index == 2,
-                onTap: () => onSelect(2),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.local_offer_outlined,
-                label: 'Diskon',
-                selected: index == 3,
-                onTap: () => onSelect(3),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.people_outline_rounded,
-                label: 'Pelanggan',
-                selected: index == 4,
-                onTap: () => onSelect(4),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.forum_outlined,
-                label: 'Chat & Moderasi',
-                selected: index == 5,
-                badge: chatBadge,
-                onTap: () => onSelect(5),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Divider(height: 1, color: AdminColors.line),
-              ),
-              _NavItem(
-                icon: Icons.storefront_outlined,
-                label: 'Kembali ke toko',
-                selected: false,
-                onTap: () => Navigator.of(context).popUntil((r) => r.isFirst),
-              ),
-              const SizedBox(height: 6),
-              _NavItem(
-                icon: Icons.logout,
-                label: 'Keluar',
-                selected: false,
-                onTap: () async {
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                  await AuthController.logoutFromFirebase();
-                },
-              ),
-            ],
-           ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(8, 0, 8, 28),
+                  child: SoleaLogo(height: 32),
+                ),
+                _NavItem(
+                  icon: Icons.grid_view_rounded,
+                  label: 'Dashboard',
+                  selected: index == 0,
+                  onTap: () => onSelect(0),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.shopping_cart_outlined,
+                  label: 'Pesanan',
+                  selected: index == 1,
+                  badge: pending,
+                  onTap: () => onSelect(1),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.inventory_2_outlined,
+                  label: 'Produk',
+                  selected: index == 2,
+                  onTap: () => onSelect(2),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.local_offer_outlined,
+                  label: 'Diskon',
+                  selected: index == 3,
+                  onTap: () => onSelect(3),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.people_outline_rounded,
+                  label: 'Pelanggan',
+                  selected: index == 4,
+                  onTap: () => onSelect(4),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.forum_outlined,
+                  label: 'Chat & Moderasi',
+                  selected: index == 5,
+                  badge: chatBadge,
+                  onTap: () => onSelect(5),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Divider(height: 1, color: p.line),
+                ),
+                _NavItem(
+                  icon: Icons.storefront_outlined,
+                  label: 'Kembali ke toko',
+                  selected: false,
+                  onTap: () => Navigator.of(context).popUntil((r) => r.isFirst),
+                ),
+                const SizedBox(height: 6),
+                _NavItem(
+                  icon: Icons.logout,
+                  label: 'Keluar',
+                  selected: false,
+                  onTap: () async {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    await AuthController.logoutFromFirebase();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -432,9 +446,10 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : AdminColors.ink;
+    final p = AdminTheme.of(context);
+    final fg = selected ? p.onAccent : p.ink;
     return Material(
-      color: selected ? AdminColors.orange : Colors.transparent,
+      color: selected ? p.accent : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -460,7 +475,7 @@ class _NavItem extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: selected ? Colors.white : AdminColors.orange,
+                    color: selected ? p.onAccent : p.accent,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -468,7 +483,7 @@ class _NavItem extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: selected ? AdminColors.orange : Colors.white,
+                      color: selected ? p.accent : p.onAccent,
                     ),
                   ),
                 ),
@@ -507,7 +522,7 @@ class _TopBar extends StatelessWidget {
     required this.onMenu,
   });
 
-  Widget _searchField() {
+  Widget _searchField(AdminPalette p) {
     OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: c == Colors.transparent
@@ -519,36 +534,36 @@ class _TopBar extends StatelessWidget {
       controller: search,
       onChanged: onQuery,
       onSubmitted: (_) => onSubmit(),
-      style: const TextStyle(fontSize: 13.5),
+      style: TextStyle(fontSize: 13.5, color: p.ink),
       decoration: InputDecoration(
         hintText: 'Cari pesanan, pelanggan, produk',
-        hintStyle: const TextStyle(fontSize: 13.5, color: AdminColors.muted),
-        suffixIcon: const Icon(
+        hintStyle: TextStyle(fontSize: 13.5, color: p.muted),
+        suffixIcon: Icon(
           Icons.search,
           size: 20,
-          color: AdminColors.muted,
+          color: p.muted,
         ),
         isDense: true,
         filled: true,
-        fillColor: AdminColors.card,
+        fillColor: p.card,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        border: b(Colors.transparent),
-        enabledBorder: b(Colors.transparent),
-        focusedBorder: b(AdminColors.orange, 1.2),
+        border: b(p.line),
+        enabledBorder: b(p.line),
+        focusedBorder: b(p.accent, 1.4),
       ),
     );
   }
 
-  Widget _bell() {
+  Widget _bell(AdminPalette p) {
     return Tooltip(
       message: pending > 0
           ? '$pending pesanan perlu diproses'
           : 'Tidak ada pesanan baru',
       child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(
-          side: BorderSide(color: AdminColors.line),
+        color: p.card,
+        shape: CircleBorder(
+          side: BorderSide(color: p.line),
         ),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -559,10 +574,10 @@ class _TopBar extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                const Icon(
+                Icon(
                   Icons.notifications_none_rounded,
                   size: 21,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
                 if (pending > 0)
                   Positioned(
@@ -572,9 +587,9 @@ class _TopBar extends StatelessWidget {
                       width: 9,
                       height: 9,
                       decoration: BoxDecoration(
-                        color: AdminColors.red,
+                        color: p.red,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
+                        border: Border.all(color: p.card, width: 1.5),
                       ),
                     ),
                   ),
@@ -586,7 +601,8 @@ class _TopBar extends StatelessWidget {
     );
   }
 
-  Widget _profile(BuildContext context, {bool showName = true}) {
+  Widget _profile(BuildContext context, AdminPalette p,
+      {bool showName = true}) {
     final name = AuthController.currentName ??
         AuthController.firebaseUser?.displayName ??
         'Admin';
@@ -608,11 +624,11 @@ class _TopBar extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 20,
-            backgroundColor: AdminColors.peach,
+            backgroundColor: p.accentMedium,
             child: Text(
               initial,
-              style: const TextStyle(
-                color: AdminColors.orange,
+              style: TextStyle(
+                color: p.accent,
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
               ),
@@ -630,24 +646,24 @@ class _TopBar extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                 ),
-                const Text(
+                Text(
                   'Admin',
-                  style: TextStyle(fontSize: 11.5, color: AdminColors.muted),
+                  style: TextStyle(fontSize: 11.5, color: p.muted),
                 ),
               ],
             ),
             const SizedBox(width: 6),
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down,
               size: 20,
-              color: AdminColors.ink,
+              color: p.ink,
             ),
           ],
         ],
@@ -657,35 +673,38 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     if (wide) {
       return LayoutBuilder(builder: (context, box) {
-      final showName = box.maxWidth >= 820;
-      final searchW = (box.maxWidth * 0.32).clamp(180.0, 330.0).toDouble();
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  color: AdminColors.ink,
+        final showName = box.maxWidth >= 820;
+        final searchW = (box.maxWidth * 0.30).clamp(180.0, 320.0).toDouble();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(28, 24, 28, 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 16),
-            SizedBox(width: searchW, child: _searchField()),
-            const SizedBox(width: 20),
-            _bell(),
-            const SizedBox(width: 16),
-            _profile(context, showName: showName),
-          ],
-        ),
-      );
+              const SizedBox(width: 16),
+              SizedBox(width: searchW, child: _searchField(p)),
+              const SizedBox(width: 12),
+              const ThemeToggleButton(),
+              const SizedBox(width: 10),
+              _bell(p),
+              const SizedBox(width: 14),
+              _profile(context, p, showName: showName),
+            ],
+          ),
+        );
       });
     }
 
@@ -697,27 +716,29 @@ class _TopBar extends StatelessWidget {
             children: [
               IconButton(
                 onPressed: onMenu,
-                icon: const Icon(Icons.menu_rounded, color: AdminColors.ink),
+                icon: Icon(Icons.menu_rounded, color: p.ink),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
-              _bell(),
-              const SizedBox(width: 12),
-              _profile(context),
+              const ThemeToggleButton(),
+              const SizedBox(width: 6),
+              _bell(p),
+              const SizedBox(width: 10),
+              _profile(context, p),
             ],
           ),
           if (showSearch) ...[
             const SizedBox(height: 10),
-            _searchField(),
+            _searchField(p),
           ],
         ],
       ),
@@ -734,9 +755,10 @@ class _AccessDenied extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final uid = AuthController.currentUid ?? '(belum login)';
     return Scaffold(
-      backgroundColor: AdminColors.beige,
+      backgroundColor: p.outerBg,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -745,44 +767,46 @@ class _AccessDenied extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(26),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: p.card,
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: p.line),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.lock_outline,
                     size: 40,
-                    color: AdminColors.muted,
+                    color: p.muted,
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Akses admin ditolak',
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Akun ini belum terdaftar sebagai admin. Tambahkan '
                     'dokumen di koleksi "admins" dengan ID berikut:',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.5,
-                      color: AdminColors.muted,
+                      color: p.muted,
                     ),
                   ),
                   const SizedBox(height: 12),
                   SelectableText(
                     uid,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 18),

@@ -15,8 +15,7 @@ class AdminDiscountsPage extends StatefulWidget {
   });
 
   @override
-  State<AdminDiscountsPage> createState() =>
-      _AdminDiscountsPageState();
+  State<AdminDiscountsPage> createState() => _AdminDiscountsPageState();
 }
 
 class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
@@ -62,9 +61,7 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
 
       if (mounted) {
         _snack(
-          voucher.isActive
-              ? 'Voucher dinonaktifkan'
-              : 'Voucher diaktifkan',
+          voucher.isActive ? 'Voucher dinonaktifkan' : 'Voucher diaktifkan',
         );
       }
     } catch (e) {
@@ -73,11 +70,12 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
   }
 
   Future<void> _delete(Voucher voucher) async {
+    final p = AdminTheme.of(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: p.card,
+        surfaceTintColor: Colors.transparent,
         title: const Text(
           'Hapus voucher?',
           style: TextStyle(fontSize: 17),
@@ -93,7 +91,7 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(
-              foregroundColor: AdminColors.red,
+              foregroundColor: p.red,
             ),
             child: const Text('Hapus'),
           ),
@@ -127,6 +125,7 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return StreamBuilder<List<Voucher>>(
       stream: _service.watchAllVouchers(),
       builder: (context, snapshot) {
@@ -144,9 +143,9 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
         }
 
         if (!snapshot.hasData) {
-          return const Center(
+          return Center(
             child: CircularProgressIndicator(
-              color: AdminColors.orange,
+              color: p.accent,
             ),
           );
         }
@@ -155,23 +154,23 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
         final query = widget.query.trim().toUpperCase();
 
         final shown = all.where((voucher) {
-          return query.isEmpty ||
-              voucher.code.contains(query);
+          return query.isEmpty || voucher.code.contains(query);
         }).toList()
           ..sort((a, b) => a.code.compareTo(b.code));
 
-        final activeCount =
-            all.where((v) => v.isActive).length;
+        final activeCount = all.where((v) => v.isActive).length;
 
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 760;
-            final padding =
-                constraints.maxWidth >= 700 ? 28.0 : 16.0;
+            final padding = constraints.maxWidth >= 700 ? 28.0 : 16.0;
 
             return ListView(
               padding: EdgeInsets.fromLTRB(
-                padding, 4, padding, 28,
+                padding,
+                4,
+                padding,
+                28,
               ),
               children: [
                 Wrap(
@@ -194,7 +193,6 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
                 if (all.isEmpty)
                   _emptyState()
                 else if (shown.isEmpty)
@@ -215,9 +213,9 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
                         if (wide) _header(),
                         for (var i = 0; i < shown.length; i++) ...[
                           if (i > 0 || wide)
-                            const Divider(
+                            Divider(
                               height: 1,
-                              color: AdminColors.line,
+                              color: p.line,
                             ),
                           _voucherRow(shown[i], wide),
                         ],
@@ -233,22 +231,23 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
   }
 
   Widget _emptyState() {
+    final p = AdminTheme.of(context);
     return AdminCard(
       padding: const EdgeInsets.all(32),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.confirmation_number_outlined,
             size: 42,
-            color: AdminColors.muted,
+            color: p.muted,
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'Belum ada voucher',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: AdminColors.ink,
+              color: p.ink,
             ),
           ),
           const SizedBox(height: 6),
@@ -270,16 +269,17 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
   }
 
   Widget _header() {
+    final p = AdminTheme.of(context);
     Widget heading(String text, {double? width}) {
       return SizedBox(
         width: width,
         child: Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             letterSpacing: 0.7,
             fontWeight: FontWeight.w700,
-            color: AdminColors.muted,
+            color: p.muted,
           ),
         ),
       );
@@ -303,6 +303,7 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
   }
 
   Widget _voucherRow(Voucher voucher, bool wide) {
+    final p = AdminTheme.of(context);
     final available = voucher.usedCount < voucher.usageLimit;
     final active = voucher.isActive;
 
@@ -322,10 +323,10 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
                   voucher.code,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -351,10 +352,10 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
               width: 110,
               child: Text(
                 _discountLabel(voucher),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
               ),
             ),
@@ -387,9 +388,9 @@ class _AdminDiscountsPageState extends State<AdminDiscountsPage> {
               children: [
                 PopupMenuButton<String>(
                   tooltip: 'Aksi voucher',
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert,
-                    color: AdminColors.ink,
+                    color: p.ink,
                     size: 20,
                   ),
                   onSelected: (action) {
@@ -438,13 +439,9 @@ class _StatusLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = active
-        ? AdminColors.greenBg
-        : AdminColors.redBg;
-
-    final fg = active
-        ? AdminColors.green
-        : AdminColors.red;
+    final p = AdminTheme.of(context);
+    final bg = active ? p.greenBg : p.redBg;
+    final fg = active ? p.green : p.red;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -477,12 +474,10 @@ class _VoucherFormDialog extends StatefulWidget {
   const _VoucherFormDialog({this.voucher});
 
   @override
-  State<_VoucherFormDialog> createState() =>
-      _VoucherFormDialogState();
+  State<_VoucherFormDialog> createState() => _VoucherFormDialogState();
 }
 
-class _VoucherFormDialogState
-    extends State<_VoucherFormDialog> {
+class _VoucherFormDialogState extends State<_VoucherFormDialog> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _codeController;
@@ -536,9 +531,7 @@ class _VoucherFormDialogState
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      helpText: isStart
-          ? 'Pilih tanggal mulai'
-          : 'Pilih tanggal berakhir',
+      helpText: isStart ? 'Pilih tanggal mulai' : 'Pilih tanggal berakhir',
     );
 
     if (picked == null) return;
@@ -603,17 +596,18 @@ class _VoucherFormDialogState
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final dateFormat = DateFormat('dd MMM yyyy', 'id_ID');
 
     return AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
+      backgroundColor: p.card,
+      surfaceTintColor: Colors.transparent,
       title: Text(
         _isEditing ? 'Edit voucher' : 'Tambah voucher',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 19,
           fontWeight: FontWeight.w700,
-          color: AdminColors.ink,
+          color: p.ink,
         ),
       ),
       content: SizedBox(
@@ -642,8 +636,7 @@ class _VoucherFormDialogState
                       return 'Kode voucher wajib diisi.';
                     }
 
-                    if (!RegExp(r'^[A-Z0-9_-]{3,30}$')
-                        .hasMatch(code)) {
+                    if (!RegExp(r'^[A-Z0-9_-]{3,30}$').hasMatch(code)) {
                       return 'Gunakan 3-30 karakter A-Z, angka, _ atau -.';
                     }
 
@@ -651,9 +644,8 @@ class _VoucherFormDialogState
                   },
                 ),
                 const SizedBox(height: 14),
-
                 DropdownButtonFormField<String>(
-                  value: _discountType,
+                  initialValue: _discountType,
                   decoration: const InputDecoration(
                     labelText: 'Jenis diskon',
                   ),
@@ -674,7 +666,6 @@ class _VoucherFormDialogState
                   },
                 ),
                 const SizedBox(height: 14),
-
                 TextFormField(
                   controller: _valueController,
                   keyboardType: TextInputType.number,
@@ -690,8 +681,7 @@ class _VoucherFormDialogState
                       return 'Masukkan angka lebih dari 0.';
                     }
 
-                    if (_discountType == 'percentage' &&
-                        number > 100) {
+                    if (_discountType == 'percentage' && number > 100) {
                       return 'Diskon maksimal 100%.';
                     }
 
@@ -699,7 +689,6 @@ class _VoucherFormDialogState
                   },
                 ),
                 const SizedBox(height: 14),
-
                 TextFormField(
                   controller: _limitController,
                   keyboardType: TextInputType.number,
@@ -723,16 +712,14 @@ class _VoucherFormDialogState
                   },
                 ),
                 const SizedBox(height: 18),
-
-                const Text(
+                Text(
                   'Masa berlaku voucher',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 _dateButton(
                   label: 'Tanggal mulai',
                   value: _formatDate(_startAt),
@@ -745,15 +732,14 @@ class _VoucherFormDialogState
                   onTap: () => _pickDate(false),
                 ),
                 const SizedBox(height: 16),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  activeThumbColor: AdminColors.orange,
-                  title: const Text(
+                  activeThumbColor: p.accent,
+                  title: Text(
                     'Voucher aktif',
                     style: TextStyle(
                       fontSize: 14,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   subtitle: const Text(
@@ -789,22 +775,23 @@ class _VoucherFormDialogState
     required String value,
     required VoidCallback onTap,
   }) {
+    final p = AdminTheme.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(
+          suffixIcon: Icon(
             Icons.calendar_month_outlined,
-            color: AdminColors.orange,
+            color: p.accent,
           ),
         ),
         child: Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: AdminColors.ink,
+            color: p.ink,
           ),
         ),
       ),

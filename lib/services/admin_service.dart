@@ -34,8 +34,106 @@ class AdminService {
     });
   }
 
-  static Future<void> updateOrderStatus(AdminOrder order, String status) {
-    return order.ref.update({'status': status});
+  static Future<void> updateOrderStatus(AdminOrder order, String status) async {
+    final willCancel = status == 'Dibatalkan';
+    final wasCancelled = order.status == 'Dibatalkan';
+
+    // Jika tidak melibatkan transisi ke/dari status Dibatalkan, cukup update status.
+    if (!willCancel && !wasCancelled) {
+      await order.ref.update({
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return;
+    }
+
+    // Petakan referensi dokumen produk & akumulasi kuantitas per dokumen.
+    final qtyByDocId = <String, int>{};
+    final docRefById = <String, DocumentReference<Map<String, dynamic>>>{};
+
+    for (final item in order.items) {
+      DocumentReference<Map<String, dynamic>>? ref;
+      if (item.productId.isNotEmpty) {
+        ref = _db.collection('products').doc(item.productId);
+      } else if (item.name.trim().isNotEmpty && item.name != '-') {
+        final q = await _db
+            .collection('products')
+            .where('name', isEqualTo: item.name.trim())
+            .limit(1)
+            .get();
+        if (q.docs.isNotEmpty) {
+          ref = q.docs.first.reference;
+        }
+      }
+      if (ref == null) continue;
+      docRefById[ref.id] = ref;
+      qtyByDocId[ref.id] = (qtyByDocId[ref.id] ?? 0) + item.quantity;
+    }
+
+    await _db.runTransaction((transaction) async {
+      final orderSnap = await transaction.get(order.ref);
+      if (!orderSnap.exists) {
+        throw StateError('Dokumen pesanan tidak ditemukan.');
+      }
+
+      final currentStatus =
+          orderSnap.data()?['status']?.toString() ?? 'Diproses';
+
+      if (currentStatus == status) return;
+
+      final enteringCancelled =
+          currentStatus != 'Dibatalkan' && status == 'Dibatalkan';
+      final leavingCancelled =
+          currentStatus == 'Dibatalkan' && status != 'Dibatalkan';
+
+      final nextStocks = <String, int>{};
+
+      if (enteringCancelled || leavingCancelled) {
+        for (final entry in docRefById.entries) {
+          final prodSnap = await transaction.get(entry.value);
+          if (!prodSnap.exists) continue;
+          final data = prodSnap.data() ?? <String, dynamic>{};
+          final hasStock = data.containsKey('stock') && data['stock'] != null;
+          final currentStock = hasStock
+              ? (data['stock'] is num
+                  ? (data['stock'] as num).toInt()
+                  : (int.tryParse('${data['stock']}') ?? 20))
+              : 20;
+          final qty = qtyByDocId[entry.key] ?? 0;
+
+          if (enteringCancelled) {
+            nextStocks[entry.key] = currentStock + qty;
+          } else {
+            if (currentStock < qty) {
+              throw StateError(
+                'Stok produk "${data['name'] ?? entry.key}" tidak cukup untuk mengaktifkan ulang pesanan.',
+              );
+            }
+            nextStocks[entry.key] = currentStock - qty;
+          }
+        }
+      }
+
+      transaction.update(order.ref, {
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+        if (enteringCancelled) ...{
+          'cancelledAt': FieldValue.serverTimestamp(),
+          'cancelledBy': 'admin',
+          'stockRestored': true,
+        },
+        if (leavingCancelled) 'stockRestored': false,
+      });
+
+      for (final entry in nextStocks.entries) {
+        transaction.update(docRefById[entry.key]!, {
+          'stock': entry.value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+
+    _refreshStore();
   }
 
   // ---------- CUSTOMER ----------
@@ -104,8 +202,10 @@ class AdminService {
     ]);
 
     final raws = responses
-        .expand((r) => (r.data['products'] as List))
-        .cast<Map<String, dynamic>>()
+        .expand(
+          (r) => (r.data['products'] as List)
+              .cast<Map<String, dynamic>>(),
+        )
         .toList();
 
     final batch = _db.batch();

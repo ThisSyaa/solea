@@ -1085,7 +1085,7 @@ class _AddressPageState extends State<AddressPage> {
                             _setAsPrimary = value;
                           });
                         },
-                  activeColor: context.forest,
+                  activeThumbColor: context.forest,
                   title: Text(
                     'Jadikan alamat utama',
                     style: TextStyle(

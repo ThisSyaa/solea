@@ -5,6 +5,8 @@ import 'admin_theme.dart';
 import 'admin_widgets.dart';
 
 void showOrderDetail(BuildContext context, AdminOrder o) {
+  final p = AdminTheme.of(context);
+
   Widget kv(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -14,9 +16,9 @@ void showOrderDetail(BuildContext context, AdminOrder o) {
             Expanded(
               child: Text(
                 v,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
               ),
             ),
@@ -27,8 +29,8 @@ void showOrderDetail(BuildContext context, AdminOrder o) {
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
+      backgroundColor: p.card,
+      surfaceTintColor: Colors.transparent,
       title: Row(
         children: [
           Expanded(
@@ -78,7 +80,7 @@ void showOrderDetail(BuildContext context, AdminOrder o) {
                     ],
                   ),
                 ),
-              const Divider(color: AdminColors.line),
+              Divider(color: p.line),
               kv('Penerima', o.customerName),
               kv('No. HP', o.phone),
               kv('Alamat', o.address),
@@ -93,7 +95,7 @@ void showOrderDetail(BuildContext context, AdminOrder o) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          style: TextButton.styleFrom(foregroundColor: AdminColors.orange),
+          style: TextButton.styleFrom(foregroundColor: p.accent),
           child: const Text('Tutup'),
         ),
       ],

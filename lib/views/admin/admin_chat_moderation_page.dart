@@ -58,7 +58,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
 
   // Filter pills
   String _supportFilter = 'Semua';
-  String _reportFilter = 'Semua'; 
+  String _reportFilter = 'Semua';
 
   // Selection state
   String? _selectedCustomerUid;
@@ -135,18 +135,20 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
         name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
     if (parts.isEmpty) return 'U';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
     }
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
   Color _avatarBgFor(String seed) {
     const palette = [
-      AdminColors.orange,
+      AdminTheme.forestGreen,
       Color(0xFF1F4E79),
       Color(0xFF1FA463),
       Color(0xFF7B61FF),
-      Color(0xFFD97706),
+      Color(0xFF3E7B67),
       Color(0xFF0E7490),
     ];
     var h = 0;
@@ -170,14 +172,15 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final threads = widget.threads ?? const <AdminSupportThread>[];
     final reports = widget.reports ?? const <AdminCommunityReport>[];
 
     final unrepliedCount = threads
-        .where((t) => t.needsReply && !_resolvedThreadUids.contains(t.customerUid))
+        .where(
+            (t) => t.needsReply && !_resolvedThreadUids.contains(t.customerUid))
         .length;
-    final openReportsCount =
-        reports.where((r) => r.status == 'open').length;
+    final openReportsCount = reports.where((r) => r.status == 'open').length;
 
     return LayoutBuilder(
       builder: (context, box) {
@@ -227,9 +230,9 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
             SizedBox(
               width: 310,
               child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: AdminColors.bg,
-                  border: Border(right: BorderSide(color: AdminColors.line)),
+                decoration: BoxDecoration(
+                  color: p.bg,
+                  border: Border(right: BorderSide(color: p.line)),
                 ),
                 child: listPanel,
               ),
@@ -239,9 +242,9 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
               SizedBox(
                 width: 300,
                 child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: AdminColors.bg,
-                    border: Border(left: BorderSide(color: AdminColors.line)),
+                  decoration: BoxDecoration(
+                    color: p.bg,
+                    border: Border(left: BorderSide(color: p.line)),
                   ),
                   child: rightInfoPanel,
                 ),
@@ -265,6 +268,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
     required String? effectiveReportId,
     required bool isDesktop,
   }) {
+    final p = AdminTheme.of(context);
     final q = _searchCtrl.text.trim().toLowerCase();
 
     return Column(
@@ -275,13 +279,13 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Chat & Moderasi',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -292,15 +296,15 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AdminColors.redBg,
+                    color: p.redBg,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '$openReportsCount menunggu',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.red,
+                      color: p.red,
                     ),
                   ),
                 )
@@ -312,16 +316,14 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: isDesktop ? AdminColors.card : AdminColors.orange,
+                      color: isDesktop ? p.card : p.accent,
                       borderRadius: BorderRadius.circular(10),
-                      border: isDesktop
-                          ? Border.all(color: AdminColors.line)
-                          : null,
+                      border: isDesktop ? Border.all(color: p.line) : null,
                     ),
                     child: Icon(
                       Icons.add_rounded,
                       size: 19,
-                      color: isDesktop ? AdminColors.ink : Colors.white,
+                      color: isDesktop ? p.ink : p.onAccent,
                     ),
                   ),
                 ),
@@ -347,14 +349,14 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                   : (_tab == _AdminChatTab.pengumuman
                       ? 'Cari komunitas sepatu...'
                       : 'Cari pelanggan atau pesan...'),
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 12.5,
-                color: AdminColors.muted,
+                color: p.muted,
               ),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
-                color: AdminColors.muted,
+                color: p.muted,
               ),
               suffixIcon: _searchCtrl.text.isNotEmpty
                   ? IconButton(
@@ -376,16 +378,16 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
           child: Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: AdminColors.card,
+              color: p.card,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AdminColors.line),
+              border: Border.all(color: p.line),
             ),
             child: Row(
               children: [
                 _SegmentedTab(
                   label: 'Dukungan',
                   badge: unrepliedCount,
-                  badgeColor: AdminColors.orange,
+                  badgeColor: p.accent,
                   selected: _tab == _AdminChatTab.dukungan,
                   onTap: () => setState(() {
                     _tab = _AdminChatTab.dukungan;
@@ -395,7 +397,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                 _SegmentedTab(
                   label: 'Pengumuman',
                   badge: 0,
-                  badgeColor: AdminColors.orange,
+                  badgeColor: p.accent,
                   selected: _tab == _AdminChatTab.pengumuman,
                   onTap: () => setState(() {
                     _tab = _AdminChatTab.pengumuman;
@@ -405,7 +407,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                 _SegmentedTab(
                   label: 'Laporan',
                   badge: openReportsCount,
-                  badgeColor: AdminColors.red,
+                  badgeColor: p.red,
                   selected: _tab == _AdminChatTab.laporan,
                   onTap: () => setState(() {
                     _tab = _AdminChatTab.laporan;
@@ -426,12 +428,16 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final label in const ['Semua', 'Belum dibalas', 'Selesai']) ...[
+                  for (final label in const [
+                    'Semua',
+                    'Belum dibalas',
+                    'Selesai'
+                  ]) ...[
                     _FilterChipPill(
                       label: label,
                       selected: _supportFilter == label,
-                      activeBg: AdminColors.peachSoft,
-                      activeFg: AdminColors.orange,
+                      activeBg: p.accentSoft,
+                      activeFg: p.accent,
                       onTap: () => setState(() => _supportFilter = label),
                     ),
                     const SizedBox(width: 6),
@@ -456,12 +462,8 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
                     _FilterChipPill(
                       label: label,
                       selected: _reportFilter == label,
-                      activeBg: label == 'Menunggu'
-                          ? AdminColors.redBg
-                          : AdminColors.peachSoft,
-                      activeFg: label == 'Menunggu'
-                          ? AdminColors.red
-                          : AdminColors.orange,
+                      activeBg: label == 'Menunggu' ? p.redBg : p.accentSoft,
+                      activeFg: label == 'Menunggu' ? p.red : p.accent,
                       onTap: () => setState(() => _reportFilter = label),
                     ),
                     const SizedBox(width: 6),
@@ -471,7 +473,7 @@ class _AdminChatModerationPageState extends State<AdminChatModerationPage> {
             ),
           ),
 
-        const Divider(height: 1, color: AdminColors.line),
+        Divider(height: 1, color: p.line),
 
         // ISI DAFTAR
         Expanded(

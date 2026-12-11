@@ -155,13 +155,70 @@ class _OrderPageState extends State<OrderPage> {
 // ORDER CARD
 // ============================================================
 
-class _OrderCard extends StatelessWidget {
+class _OrderCard extends StatefulWidget {
   final Order order;
 
   const _OrderCard({required this.order});
 
   @override
+  State<_OrderCard> createState() => _OrderCardState();
+}
+
+class _OrderCardState extends State<_OrderCard> {
+  bool _cancelling = false;
+
+  Future<void> _confirmCancel() async {
+    final order = widget.order;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.card,
+        title: const Text('Batalkan pesanan?'),
+        content: Text(
+          'Pesanan ${order.id} akan dibatalkan dan stok produk akan dikembalikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Tidak'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _cancelling = true);
+    final error = await OrderController.instance.cancelOrder(order);
+    if (!mounted) return;
+    setState(() => _cancelling = false);
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            error ?? 'Pesanan ${order.id} berhasil dibatalkan dan stok dikembalikan.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final order = widget.order;
+    final isCancelled = order.status == 'Dibatalkan';
+    final badgeBg = isCancelled
+        ? context.danger.withValues(alpha: 0.12)
+        : context.pick(const Color(0xFFE5EFE9), const Color(0xFF202B26));
+    final badgeFg = isCancelled ? context.danger : context.forestDeep;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -201,7 +258,7 @@ class _OrderCard extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: context.pick(const Color(0xFFE5EFE9), const Color(0xFF202B26)),
+                  color: badgeBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -209,7 +266,7 @@ class _OrderCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: context.forestDeep,
+                    color: badgeFg,
                   ),
                 ),
               ),
@@ -351,6 +408,34 @@ class _OrderCard extends StatelessWidget {
               ),
             ],
           ),
+
+          if (order.status == 'Diproses') ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _cancelling ? null : _confirmCancel,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.danger,
+                  side: BorderSide(color: context.danger),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _cancelling
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: context.danger,
+                        ),
+                      )
+                    : const Icon(Icons.cancel_outlined, size: 18),
+                label: Text(_cancelling ? 'Membatalkan...' : 'Batalkan Pesanan'),
+              ),
+            ),
+          ],
         ],
       ),
     );

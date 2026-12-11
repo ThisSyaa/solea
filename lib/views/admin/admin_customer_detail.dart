@@ -38,69 +38,74 @@ class AdminCustomerDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AdminTheme.wrap(
       context,
-      Scaffold(
-        backgroundColor: AdminColors.bg,
-        appBar: AppBar(
-          backgroundColor: AdminColors.bg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          foregroundColor: AdminColors.ink,
-          title: Text(
-            'Detail pelanggan',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-        ),
-        body: LayoutBuilder(
-          builder: (context, box) {
-            final wide = box.maxWidth >= 900;
-            final pad = box.maxWidth >= 700 ? 28.0 : 16.0;
-
-            final left = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ProfileCard(row: row),
-                const SizedBox(height: 16),
-                _ContactCard(row: row),
-              ],
-            );
-
-            final right = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _StatsGrid(row: row),
-                const SizedBox(height: 16),
-                _OrdersCard(row: row),
-              ],
-            );
-
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(pad, 8, pad, 32),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 4, child: left),
-                            const SizedBox(width: 20),
-                            Expanded(flex: 7, child: right),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            left,
-                            const SizedBox(height: 16),
-                            right,
-                          ],
-                        ),
-                ),
+      Builder(
+        builder: (context) {
+          final p = AdminTheme.of(context);
+          return Scaffold(
+            backgroundColor: p.bg,
+            appBar: AppBar(
+              backgroundColor: p.bg,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              foregroundColor: p.ink,
+              title: const Text(
+                'Detail pelanggan',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
-            );
-          },
-        ),
+            ),
+            body: LayoutBuilder(
+              builder: (context, box) {
+                final wide = box.maxWidth >= 900;
+                final pad = box.maxWidth >= 700 ? 28.0 : 16.0;
+
+                final left = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ProfileCard(row: row),
+                    const SizedBox(height: 16),
+                    _ContactCard(row: row),
+                  ],
+                );
+
+                final right = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _StatsGrid(row: row),
+                    const SizedBox(height: 16),
+                    _OrdersCard(row: row),
+                  ],
+                );
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(pad, 8, pad, 32),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1200),
+                      child: wide
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 4, child: left),
+                                const SizedBox(width: 20),
+                                Expanded(flex: 7, child: right),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                left,
+                                const SizedBox(height: 16),
+                                right,
+                              ],
+                            ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -116,6 +121,7 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final c = row.customer;
 
     return AdminCard(
@@ -134,10 +140,10 @@ class _ProfileCard extends StatelessWidget {
                       c.displayName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
-                        color: AdminColors.ink,
+                        color: p.ink,
                       ),
                     ),
                     if (c.username.isNotEmpty)
@@ -194,27 +200,28 @@ class _Tag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: p.bg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AdminColors.line),
+        border: Border.all(color: p.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AdminColors.muted),
+          Icon(icon, size: 14, color: p.muted),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AdminColors.ink,
+                color: p.ink,
               ),
             ),
           ),
@@ -237,28 +244,35 @@ class _ContactCard extends StatefulWidget {
 }
 
 class _ContactCardState extends State<_ContactCard> {
-  late final Future<List<Map<String, String>>?> _future = _load();
+  late final Future<List<dynamic>> _future;
 
-  Future<List<Map<String, String>>?> _load() async {
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<dynamic>> _load() async {
     try {
       return await AdminService.customerAddresses(widget.row.customer.uid);
     } catch (_) {
-      return null; // rules belum mengizinkan / gagal: pakai data pesanan
+      return const <dynamic>[];
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final row = widget.row;
     final c = row.customer;
     final latest = row.orders.isNotEmpty ? row.orders.first : null;
 
     return AdminCard(
-      child: FutureBuilder<List<Map<String, String>>?>(
+      child: FutureBuilder<List<dynamic>>(
         future: _future,
         builder: (context, snap) {
           final loading = snap.connectionState != ConnectionState.done;
-          final addrs = snap.data ?? const <Map<String, String>>[];
+          final addrs = snap.data ?? const <dynamic>[];
 
           final phone = _firstFilled([
             for (final a in addrs) a['phone'],
@@ -289,20 +303,20 @@ class _ContactCardState extends State<_ContactCard> {
                 value: c.uid,
                 copyable: true,
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                child: Divider(height: 1, color: AdminColors.line),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Divider(height: 1, color: p.line),
               ),
               if (loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Center(
                     child: SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AdminColors.orange,
+                        color: p.accent,
                       ),
                     ),
                   ),
@@ -345,12 +359,13 @@ class _InfoLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: AdminColors.muted),
+          Icon(icon, size: 18, color: p.muted),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -360,9 +375,9 @@ class _InfoLine extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ],
@@ -379,12 +394,12 @@ class _InfoLine extends StatelessWidget {
                     SnackBar(content: Text('$label disalin')),
                   );
               },
-              child: const Padding(
-                padding: EdgeInsets.all(6),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
                 child: Icon(
                   Icons.copy_rounded,
                   size: 16,
-                  color: AdminColors.muted,
+                  color: p.muted,
                 ),
               ),
             ),
@@ -407,25 +422,26 @@ class _AddressBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: p.bg,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AdminColors.line),
+          border: Border.all(color: p.line),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.location_on_outlined,
                   size: 16,
-                  color: AdminColors.orange,
+                  color: p.accent,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -433,10 +449,10 @@ class _AddressBlock extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                 ),
@@ -449,10 +465,10 @@ class _AddressBlock extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               _blank(address) ? '-' : address,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
-                color: AdminColors.ink,
+                color: p.ink,
               ),
             ),
           ],
@@ -472,6 +488,7 @@ class _StatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final items = <(String, String, IconData)>[
       ('Total pesanan', '${row.orderCount}', Icons.receipt_long_outlined),
       ('Total belanja', rupiah(row.spent), Icons.payments_outlined),
@@ -505,7 +522,7 @@ class _StatsGrid extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(it.$3, size: 20, color: AdminColors.orange),
+                      Icon(it.$3, size: 20, color: p.accent),
                       const SizedBox(height: 8),
                       FittedBox(
                         fit: BoxFit.scaleDown,
@@ -513,10 +530,10 @@ class _StatsGrid extends StatelessWidget {
                         child: Text(
                           it.$2,
                           maxLines: 1,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
-                            color: AdminColors.ink,
+                            color: p.ink,
                           ),
                         ),
                       ),
@@ -548,6 +565,7 @@ class _OrdersCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final orders = row.orders;
 
     return AdminCard(
@@ -576,7 +594,7 @@ class _OrdersCard extends StatelessWidget {
             )
           else
             for (var i = 0; i < orders.length; i++) ...[
-              const Divider(height: 1, color: AdminColors.line),
+              Divider(height: 1, color: p.line),
               _OrderTile(order: orders[i]),
             ],
         ],
@@ -591,6 +609,7 @@ class _OrderTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final o = order;
     final first = o.items.isNotEmpty ? o.items.first : null;
     final more = o.items.length - 1;
@@ -611,10 +630,10 @@ class _OrderTile extends StatelessWidget {
                     o.id,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -637,10 +656,10 @@ class _OrderTile extends StatelessWidget {
               children: [
                 Text(
                   rupiah(o.total),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
                 const SizedBox(height: 6),

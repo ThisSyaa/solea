@@ -6,6 +6,7 @@ import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/cart_controller.dart';
+import '../../controllers/product_controller.dart';
 import '../../controllers/wishlist_controller.dart';
 import '../../core/app_helpers.dart';
 import '../../core/app_network_image.dart';
@@ -23,7 +24,9 @@ const _kImageBg = Color(0xFFEDEAE2);
 const _kWideBreakpoint = 900.0;
 
 const _kShippingFlat = 15000;
+
 enum _DetailTab { details, reviews }
+
 enum _ReviewSort { newest, highest, lowest }
 
 // ============================================================
@@ -48,27 +51,42 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   final _tabsKey = GlobalKey();
 
   late final List<String> _gallery = _buildGallery(widget.product);
-  late final Stream<List<_Review>> _reviewStream =
-      _ReviewRepo.watch(widget.product);
+  late final Stream<List<_Review>> _reviewStream = _ReviewRepo.watch(
+    widget.product,
+  );
 
   static List<String> _buildGallery(Product p) {
     final seen = <String>{};
-    return [p.imageUrl, ...p.images]
-        .where((url) => url.isNotEmpty && seen.add(url))
-        .toList();
+    return [
+      p.imageUrl,
+      ...p.images,
+    ].where((url) => url.isNotEmpty && seen.add(url)).toList();
   }
 
   void _addToCart() {
+    final stock = ProductController.availableStockFor(widget.product);
+    if (stock <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Maaf, stok produk ini sedang habis.')),
+      );
+      return;
+    }
     if (_selectedSize == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Pilih ukuran sepatu dulu.')),
       );
       return;
     }
-    CartController.instance.add(widget.product, _selectedSize!, 1);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Produk ditambahkan ke keranjang.')),
+    final error = CartController.instance.add(
+      widget.product,
+      _selectedSize!,
+      1,
     );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(error ?? 'Produk ditambahkan ke keranjang.')),
+      );
   }
 
   void _openReviews() {
@@ -247,8 +265,11 @@ class _Breadcrumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(fontSize: 12, color: context.muted);
-    final chevron =
-        Icon(Icons.chevron_right_rounded, size: 15, color: context.muted);
+    final chevron = Icon(
+      Icons.chevron_right_rounded,
+      size: 15,
+      color: context.muted,
+    );
 
     return Row(
       children: [
@@ -564,6 +585,58 @@ class _InfoPanel extends StatelessWidget {
             color: context.ink,
           ),
         ),
+        const SizedBox(height: 12),
+        Builder(
+          builder: (context) {
+            final stock = ProductController.availableStockFor(product);
+            final outOfStock = stock <= 0;
+            final lowStock = stock > 0 && stock <= 5;
+            final badgeBg = outOfStock
+                ? context.danger.withValues(alpha: 0.12)
+                : lowStock
+                ? AppColors.warning.withValues(alpha: 0.16)
+                : context.forest.withValues(alpha: 0.12);
+            final badgeFg = outOfStock
+                ? context.danger
+                : lowStock
+                ? const Color(0xFFB47808)
+                : context.forest;
+            final label = outOfStock
+                ? 'Stok habis'
+                : lowStock
+                ? 'Sisa $stock pasang'
+                : 'Stok tersedia ($stock pasang)';
+
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    outOfStock
+                        ? Icons.remove_shopping_cart_outlined
+                        : Icons.inventory_2_outlined,
+                    size: 15,
+                    color: badgeFg,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: badgeFg,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         const SizedBox(height: 28),
         Row(
           children: [
@@ -572,10 +645,7 @@ class _InfoPanel extends StatelessWidget {
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             SizedBox(width: 6),
-            Text(
-              'EU',
-              style: TextStyle(fontSize: 12, color: context.muted),
-            ),
+            Text('EU', style: TextStyle(fontSize: 12, color: context.muted)),
           ],
         ),
         const SizedBox(height: 12),
@@ -599,39 +669,51 @@ class _InfoPanel extends StatelessWidget {
             minimumSize: const Size(0, 32),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             alignment: Alignment.centerLeft,
-            textStyle:
-                const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            textStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           child: const Text('Panduan ukuran'),
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: onAddToCart,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.ink,
+        Builder(
+          builder: (context) {
+            final outOfStock =
+                ProductController.availableStockFor(product) <= 0;
+            return Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: outOfStock ? null : onAddToCart,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.ink,
+                        disabledBackgroundColor: context.line,
+                        disabledForegroundColor: context.muted,
+                      ),
+                      icon: Icon(
+                        outOfStock
+                            ? Icons.block_rounded
+                            : Icons.shopping_bag_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        outOfStock ? 'Stok Habis' : 'Tambah ke keranjang',
+                      ),
+                    ),
                   ),
-                  icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                  label: const Text('Tambah ke keranjang'),
                 ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            _WishlistButton(product: product),
-          ],
+                const SizedBox(width: 12),
+                _WishlistButton(product: product),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 14),
         Row(
           children: [
-            Icon(
-              Icons.local_shipping_outlined,
-              size: 18,
-              color: context.muted,
-            ),
+            Icon(Icons.local_shipping_outlined, size: 18, color: context.muted),
             const SizedBox(width: 8),
             Text(
               'Ongkir flat ${formatRupiah(_kShippingFlat)}',
@@ -675,9 +757,7 @@ class _SizeBox extends StatelessWidget {
             decoration: BoxDecoration(
               color: selected ? context.ink : colorScheme.surface,
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: selected ? context.ink : context.line,
-              ),
+              border: Border.all(color: selected ? context.ink : context.line),
             ),
             child: Text(
               '$size',
@@ -707,7 +787,10 @@ class _WishlistButton extends StatelessWidget {
         return Tooltip(
           message: liked ? 'Hapus dari favorit' : 'Simpan ke favorit',
           child: Material(
-            color: context.pick(const Color(0xFFE9E7E1), const Color(0xFF2B312E)),
+            color: context.pick(
+              const Color(0xFFE9E7E1),
+              const Color(0xFF2B312E),
+            ),
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -895,11 +978,7 @@ class _DetailsContent extends StatelessWidget {
         children: [
           Text(
             product.description,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.7,
-              color: context.ink,
-            ),
+            style: TextStyle(fontSize: 14, height: 1.7, color: context.ink),
           ),
           const SizedBox(height: 24),
           _InfoRow(label: 'Kategori', value: product.category),
@@ -910,6 +989,12 @@ class _DetailsContent extends StatelessWidget {
           _InfoRow(
             label: 'Rating',
             value: '${rating.toStringAsFixed(1)} dari 5',
+          ),
+          _InfoRow(
+            label: 'Stok',
+            value: ProductController.availableStockFor(product) <= 0
+                ? 'Habis'
+                : '${ProductController.availableStockFor(product)} pasang',
           ),
         ],
       ),
@@ -1033,11 +1118,7 @@ class _ReviewsContent extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        side,
-        const SizedBox(height: 28),
-        list,
-      ],
+      children: [side, const SizedBox(height: 28), list],
     );
   }
 }
@@ -1063,8 +1144,9 @@ class _ReviewFormState extends State<_ReviewForm> {
   ];
 
   late int _rating = widget.mine?.rating ?? 0;
-  late final TextEditingController _text =
-      TextEditingController(text: widget.mine?.text ?? '');
+  late final TextEditingController _text = TextEditingController(
+    text: widget.mine?.text ?? '',
+  );
 
   bool _touched = false;
   bool _saving = false;
@@ -1114,7 +1196,9 @@ class _ReviewFormState extends State<_ReviewForm> {
     if (error == null) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(isUpdate ? 'Ulasan diperbarui.' : 'Terima kasih, ulasan terkirim.'),
+          content: Text(
+            isUpdate ? 'Ulasan diperbarui.' : 'Terima kasih, ulasan terkirim.',
+          ),
         ),
       );
     }
@@ -1164,10 +1248,7 @@ class _ReviewFormState extends State<_ReviewForm> {
               if (_rating > 0)
                 Text(
                   _labels[_rating - 1],
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.muted,
-                  ),
+                  style: TextStyle(fontSize: 12, color: context.muted),
                 ),
             ],
           ),
@@ -1289,8 +1370,7 @@ class _ReviewTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = review.name.trim().isEmpty ? 'Pengguna' : review.name.trim();
-    final color =
-        _avatarColors[name.codeUnitAt(0) % _avatarColors.length];
+    final color = _avatarColors[name.codeUnitAt(0) % _avatarColors.length];
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 18),
@@ -1330,10 +1410,7 @@ class _ReviewTile extends StatelessWidget {
                     ),
                     Text(
                       _ago,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: context.muted),
                     ),
                   ],
                 ),
@@ -1541,11 +1618,13 @@ class _ReviewRepo {
       p.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
   static Stream<List<_Review>> watch(Product p) {
-    return _col.where('productId', isEqualTo: keyOf(p)).snapshots().map(
+    return _col
+        .where('productId', isEqualTo: keyOf(p))
+        .snapshots()
+        .map(
           (snap) => [
             for (final doc in snap.docs)
-              if (_Review.fromMap(doc.data()) case final review?) review,
-          ],
+             ?_Review.fromMap(doc.data())],
         );
   }
 
@@ -1562,8 +1641,8 @@ class _ReviewRepo {
     final name = savedName.isNotEmpty
         ? savedName
         : (user.displayName?.trim().isNotEmpty ?? false)
-            ? user.displayName!.trim()
-            : (user.email?.split('@').first ?? 'Pengguna');
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? 'Pengguna');
 
     final productId = keyOf(product);
     try {

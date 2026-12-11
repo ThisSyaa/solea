@@ -50,7 +50,7 @@ class CartPage extends StatelessWidget {
               final list = ListView.separated(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                 itemCount: cart.items.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (_, index) => index == 0
                     ? selectAllBar
                     : _CartItemTile(item: cart.items[index - 1]),
@@ -174,9 +174,22 @@ class _CartItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cart = CartController.instance;
+    final stock = cart.availableStockFor(item.product);
+    final totalProductQty = cart.totalQuantityForProduct(item.product);
+    final outOfStock = stock <= 0;
+    final exceedsStock = !outOfStock && totalProductQty > stock;
+    final canIncrement = !outOfStock && totalProductQty < stock;
+    final purchasable = !outOfStock && !exceedsStock;
+
     return Container(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: context.card, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(
+        color: context.card,
+        borderRadius: BorderRadius.circular(18),
+        border: !purchasable
+            ? Border.all(color: context.danger.withValues(alpha: 0.45))
+            : null,
+      ),
       child: Row(
         children: [
           Checkbox(
@@ -185,7 +198,7 @@ class _CartItemTile extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(5),
             ),
-            onChanged: (_) => cart.toggleSelected(item),
+            onChanged: purchasable ? (_) => cart.toggleSelected(item) : null,
           ),
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
@@ -213,12 +226,72 @@ class _CartItemTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (outOfStock) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Stok habis — hapus item untuk melanjutkan',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: context.danger,
+                    ),
+                  ),
+                ] else if (exceedsStock) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Stok tersisa $stock (kurangi jumlah di keranjang)',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: context.danger,
+                    ),
+                  ),
+                ] else if (stock <= 5) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sisa stok: $stock',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.warning,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    _QtyButton(icon: Icons.remove_rounded, onTap: () => cart.decrement(item)),
-                    SizedBox(width: 32, child: Center(child: Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.w800)))),
-                    _QtyButton(icon: Icons.add_rounded, onTap: () => cart.increment(item)),
+                    _QtyButton(
+                      icon: Icons.remove_rounded,
+                      onTap: () => cart.decrement(item),
+                    ),
+                    SizedBox(
+                      width: 32,
+                      child: Center(
+                        child: Text(
+                          '${item.quantity}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    _QtyButton(
+                      icon: Icons.add_rounded,
+                      onTap: canIncrement
+                          ? () {
+                              final ok = cart.increment(item);
+                              if (!ok) {
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Maksimal stok tersedia untuk ${item.product.name} adalah $stock.',
+                                      ),
+                                    ),
+                                  );
+                              }
+                            }
+                          : null,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FittedBox(
@@ -250,18 +323,27 @@ class _CartItemTile extends StatelessWidget {
 
 class _QtyButton extends StatelessWidget {
   final IconData icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _QtyButton({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final disabled = onTap == null;
     return Material(
       color: context.sand,
       borderRadius: BorderRadius.circular(9),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(9),
-        child: SizedBox(width: 30, height: 30, child: Icon(icon, size: 16)),
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(
+            icon,
+            size: 16,
+            color: disabled ? context.muted.withValues(alpha: 0.4) : context.ink,
+          ),
+        ),
       ),
     );
   }

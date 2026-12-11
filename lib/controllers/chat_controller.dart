@@ -618,7 +618,7 @@ class ChatController extends ChangeNotifier {
       case SoleaChatChannel.user:
         return _roomUnreadMap.values.fold<int>(
           0,
-          (sum, count) => sum + count,
+          (total, itemCount) => total + itemCount,
         );
     }
   }

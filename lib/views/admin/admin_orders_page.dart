@@ -50,6 +50,7 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AdminTheme.of(context);
     final searched = widget.orders.where(_matches).toList();
     final shown = _filter == 'Semua'
         ? searched
@@ -72,9 +73,9 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                     showCheckmark: false,
                     shape: const StadiumBorder(),
                     selected: _filter == s,
-                    selectedColor: AdminColors.orange,
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: AdminColors.line),
+                    selectedColor: p.accent,
+                    backgroundColor: p.card,
+                    side: BorderSide(color: p.line),
                     label: Text(
                       s == 'Semua'
                           ? 'Semua (${searched.length})'
@@ -83,7 +84,7 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                     labelStyle: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: _filter == s ? Colors.white : AdminColors.ink,
+                      color: _filter == s ? p.onAccent : p.ink,
                     ),
                     onSelected: (_) => setState(() => _filter = s),
                   ),
@@ -109,8 +110,7 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                   children: [
                     if (wide) _headerRow(),
                     for (var i = 0; i < shown.length; i++) ...[
-                      if (i > 0 || wide)
-                        const Divider(height: 1, color: AdminColors.line),
+                      if (i > 0 || wide) Divider(height: 1, color: p.line),
                       _row(shown[i], wide),
                     ],
                   ],
@@ -122,15 +122,18 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
     );
   }
 
-  Widget _h(String text) => Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          letterSpacing: 0.8,
-          fontWeight: FontWeight.w700,
-          color: AdminColors.muted,
-        ),
-      );
+  Widget _h(String text) {
+    final p = AdminTheme.of(context);
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 0.8,
+        fontWeight: FontWeight.w700,
+        color: p.muted,
+      ),
+    );
+  }
 
   Widget _headerRow() {
     return Padding(
@@ -155,6 +158,7 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
   }
 
   Widget _row(AdminOrder o, bool wide) {
+    final p = AdminTheme.of(context);
     final first = o.items.isNotEmpty ? o.items.first : null;
     final more = o.items.length - 1;
     final qty = o.items.fold<int>(0, (s, i) => s + i.quantity);
@@ -176,10 +180,10 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                     o.id,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -211,9 +215,9 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                   o.customerName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
@@ -224,10 +228,10 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
                   children: [
                     Text(
                       rupiah(o.total),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: AdminColors.ink,
+                        color: p.ink,
                       ),
                     ),
                     Text('$qty pasang', style: kMutedText),

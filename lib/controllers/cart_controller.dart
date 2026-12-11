@@ -15,7 +15,11 @@ class CartController extends ChangeNotifier {
   final List<CartItem> _items = [];
   final Set<String> _selectedKeys = <String>{};
 
-  String _itemKey(CartItem item) => '${item.product.name}::${item.size}';
+  String _itemKey(CartItem item) {
+    final productKey =
+        item.product.id.isNotEmpty ? item.product.id : item.product.name;
+    return '$productKey::${item.size}';
+  }
 
   String? _loadedUid;
   String? _lastError;
@@ -38,7 +42,34 @@ class CartController extends ChangeNotifier {
         return runningTotal + item.subtotal;
       });
 
-  bool isSelected(CartItem item) => _selectedKeys.contains(_itemKey(item));
+  bool _isSameProduct(Product a, Product b) {
+    if (a.id.isNotEmpty && b.id.isNotEmpty) {
+      return a.id == b.id;
+    }
+    return a.name == b.name;
+  }
+
+  /// Total kuantitas untuk produk yang sama di seluruh ukuran dalam keranjang.
+  int totalQuantityForProduct(Product product) {
+    return _items
+        .where((item) => _isSameProduct(item.product, product))
+        .fold<int>(0, (total, item) => total + item.quantity);
+  }
+
+  /// Stok terkini dari katalog aktif (fallback ke stok pada object Product).
+  int availableStockFor(Product product) {
+    return ProductController.availableStockFor(product);
+  }
+
+  bool isItemPurchasable(CartItem item) {
+    final stock = availableStockFor(item.product);
+    return stock > 0 &&
+        item.quantity >= 1 &&
+        totalQuantityForProduct(item.product) <= stock;
+  }
+
+  bool isSelected(CartItem item) =>
+      _selectedKeys.contains(_itemKey(item)) && isItemPurchasable(item);
 
   List<CartItem> get selectedItems =>
       List<CartItem>.unmodifiable(_items.where(isSelected));
@@ -53,9 +84,13 @@ class CartController extends ChangeNotifier {
         return runningTotal + item.subtotal;
       });
 
-  bool get isAllSelected => _items.isNotEmpty && _items.every(isSelected);
+  bool get isAllSelected {
+    final purchasable = _items.where(isItemPurchasable).toList();
+    return purchasable.isNotEmpty && purchasable.every(isSelected);
+  }
 
   void toggleSelected(CartItem item) {
+    if (!isItemPurchasable(item)) return;
     final key = _itemKey(item);
     if (_selectedKeys.contains(key)) {
       _selectedKeys.remove(key);
@@ -69,7 +104,7 @@ class CartController extends ChangeNotifier {
     if (selectAll) {
       _selectedKeys
         ..clear()
-        ..addAll(_items.map(_itemKey));
+        ..addAll(_items.where(isItemPurchasable).map(_itemKey));
     } else {
       _selectedKeys.clear();
     }
@@ -83,7 +118,7 @@ class CartController extends ChangeNotifier {
   bool contains(Product product, int size) {
     return _items.any(
       (item) =>
-          item.product.name == product.name &&
+          _isSameProduct(item.product, product) &&
           item.size == size,
     );
   }
@@ -146,6 +181,7 @@ class CartController extends ChangeNotifier {
       final restoredItems = <CartItem>[];
       final data = snapshot.data();
       final rawItems = data?['items'];
+      var needsIdMigration = false;
 
       if (rawItems is List) {
         for (final rawItem in rawItems) {
@@ -154,22 +190,21 @@ class CartController extends ChangeNotifier {
           final itemData =
               Map<String, dynamic>.from(rawItem);
 
-          final productName = itemData['productName'];
+          final productId = itemData['productId']?.toString() ?? '';
+          final productName = itemData['productName']?.toString() ?? '';
 
-          if (productName is! String) continue;
+          if (productId.isEmpty && productName.isEmpty) continue;
 
-          Product? matchedProduct;
+          final matchedProduct = ProductController.findProduct(
+            id: productId,
+            name: productName,
+          );
 
-          for (final product in ProductController.products) {
-            if (product.name == productName) {
-              matchedProduct = product;
-              break;
-            }
-          }
-
-          // Produk yang sudah tidak tersedia di katalog
-          // tidak dimasukkan kembali ke keranjang.
           if (matchedProduct == null) continue;
+
+          if (productId.isEmpty && matchedProduct.id.isNotEmpty) {
+            needsIdMigration = true;
+          }
 
           final size = _toInt(itemData['size']);
           final quantity = _toInt(itemData['quantity']);
@@ -181,7 +216,7 @@ class CartController extends ChangeNotifier {
 
           final existingIndex = restoredItems.indexWhere(
             (item) =>
-                item.product.name == matchedProduct!.name &&
+                _isSameProduct(item.product, matchedProduct) &&
                 item.size == size,
           );
 
@@ -209,10 +244,14 @@ class CartController extends ChangeNotifier {
         ..addAll(restoredItems);
       _selectedKeys
         ..clear()
-        ..addAll(restoredItems.map(_itemKey));
+        ..addAll(_items.where(isItemPurchasable).map(_itemKey));
 
       _hasLoaded = true;
       _lastError = null;
+
+      if (needsIdMigration && _items.isNotEmpty) {
+        _scheduleSave();
+      }
     } on FirebaseException catch (e) {
       if (_generation != loadGeneration) return;
 
@@ -242,18 +281,39 @@ class CartController extends ChangeNotifier {
   // ADD ITEM
   // =========================================================
 
-  void add(Product product, int size, [int quantity = 1]) {
-    if (quantity < 1 || !product.sizes.contains(size)) return;
+  /// Mengembalikan `null` jika berhasil, atau pesan error jika stok tidak cukup.
+  String? add(Product product, int size, [int quantity = 1]) {
+    if (quantity < 1 || !product.sizes.contains(size)) {
+      return 'Ukuran atau jumlah produk tidak valid.';
+    }
+
+    final stock = availableStockFor(product);
+    if (stock <= 0) {
+      return 'Stok ${product.name} sudah habis.';
+    }
+
+    final currentInCart = totalQuantityForProduct(product);
+    if (currentInCart + quantity > stock) {
+      final remaining = stock - currentInCart;
+      if (remaining <= 0) {
+        return 'Jumlah di keranjang sudah mencapai batas stok ($stock).';
+      }
+      return 'Stok ${product.name} tersisa $stock (maksimal tambah $remaining lagi).';
+    }
+
+    final latestProduct =
+        ProductController.findProduct(id: product.id, name: product.name) ??
+            product;
 
     final index = _items.indexWhere(
       (item) =>
-          item.product.name == product.name &&
+          _isSameProduct(item.product, latestProduct) &&
           item.size == size,
     );
 
     if (index == -1) {
       final newItem = CartItem(
-        product: product,
+        product: latestProduct,
         size: size,
         quantity: quantity,
       );
@@ -265,17 +325,28 @@ class CartController extends ChangeNotifier {
     }
 
     _changed();
+    return null;
   }
 
   // =========================================================
   // INCREMENT
   // =========================================================
 
-  void increment(CartItem item) {
-    if (!_items.contains(item)) return;
+  /// Mengembalikan `true` jika berhasil ditambah, `false` jika sudah batas stok.
+  bool increment(CartItem item) {
+    if (!_items.contains(item)) return false;
+
+    final stock = availableStockFor(item.product);
+    if (totalQuantityForProduct(item.product) >= stock) {
+      return false;
+    }
 
     item.quantity++;
+    if (isItemPurchasable(item)) {
+      _selectedKeys.add(_itemKey(item));
+    }
     _changed();
+    return true;
   }
 
   // =========================================================
@@ -290,6 +361,9 @@ class CartController extends ChangeNotifier {
       _selectedKeys.remove(_itemKey(item));
     } else {
       item.quantity--;
+      if (isItemPurchasable(item)) {
+        _selectedKeys.add(_itemKey(item));
+      }
     }
 
     _changed();
@@ -371,8 +445,6 @@ class CartController extends ChangeNotifier {
     final user = AuthController.firebaseUser;
     final uid = _loadedUid;
 
-    // Jangan menimpa cart Firestore kalau data akun belum
-    // berhasil dimuat atau belum ada sesi terverifikasi.
     if (user == null ||
         !AuthController.isVerified(user) ||
         uid == null ||
@@ -386,6 +458,7 @@ class CartController extends ChangeNotifier {
     final payload = _items
         .map(
           (item) => <String, dynamic>{
+            if (item.product.id.isNotEmpty) 'productId': item.product.id,
             'productName': item.product.name,
             'size': item.size,
             'quantity': item.quantity,
@@ -393,8 +466,6 @@ class CartController extends ChangeNotifier {
         )
         .toList();
 
-    // Penulisan dilakukan berurutan agar snapshot lama tidak
-    // menimpa snapshot yang lebih baru.
     _pendingWrite = _pendingWrite.then((_) async {
       if (_generation != generation ||
           _loadedUid != uid ||

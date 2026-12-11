@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
 import '../../core/app_network_image.dart';
 
 import '../../controllers/cart_controller.dart';
@@ -37,22 +38,19 @@ const List<_BannerData> _banners = [
     title: 'Step Into\nYour Style',
     subtitle: 'Koleksi sepatu terbaru untuk langkah yang lebih percaya diri.',
     cta: 'Belanja sekarang',
-    imageUrl:
-        'https://images.unsplash.com/photo-1512374382149-233c42b6a83b?auto=format&fit=crop&w=1600&q=90',
+    imageUrl: 'https://images.unsplash.com/photo-1512374382149-233c42b6a83b?auto=format&fit=crop&w=1600&q=90',
   ),
   _BannerData(
     title: 'Fresh Kicks,\nFresh Start',
     subtitle: 'Temukan sneakers pilihan dengan harga spesial minggu ini.',
     cta: 'Lihat koleksi',
-    imageUrl:
-        'https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=1600&q=90',
+    imageUrl: 'https://images.unsplash.com/photo-1551107696-a4b0c5a0d9a2?auto=format&fit=crop&w=1600&q=90',
   ),
   _BannerData(
     title: 'Move\nWithout Limits',
     subtitle: 'Performa ringan, nyaman dipakai sepanjang hari.',
     cta: 'Jelajahi sepatu',
-    imageUrl:
-        'https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=1600&q=90',
+    imageUrl: 'https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=1600&q=90',
   ),
 ];
 
@@ -152,9 +150,7 @@ class _HomePageState extends State<HomePage> {
   // OPEN CHAT HUB (BOT, ADMIN & USER)
 
   Future<void> _openChatPage() async {
-    await Navigator.of(context).pushNamed<void>(
-      AppRoutes.chat,
-    );
+    await Navigator.of(context).pushNamed<void>(AppRoutes.chat);
   }
 
   // WISHLIST
@@ -295,10 +291,7 @@ class _HomePageState extends State<HomePage> {
         icon: const Icon(Icons.forum_rounded, size: 20),
         label: const Text(
           'Chat SOLEA',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.2,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.2),
         ),
       ),
       body: SafeArea(
@@ -488,10 +481,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     } else if (width < 960) {
       bannerHeight = math.max(256.0, 224.0 * textScale.clamp(1.0, 1.5));
     } else {
-      bannerHeight = math.max(
-        320.0,
-        math.min(1180.0, width - 48) / 2.25,
-      );
+      bannerHeight = math.max(320.0, math.min(1180.0, width - 48) / 2.25);
     }
 
     return Column(
@@ -780,8 +770,8 @@ class ProductList extends StatelessWidget {
     final cardWidth = width < 600
         ? 176.0
         : width < 1024
-            ? 208.0
-            : 226.0;
+        ? 208.0
+        : 226.0;
 
     if (products.isEmpty) {
       return Container(
@@ -879,6 +869,29 @@ class ProductCard extends StatelessWidget {
                           color: context.sand,
                           child: AppNetworkImage(imageUrl: product.imageUrl),
                         ),
+                        if (product.isOutOfStock)
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.danger,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Stok Habis',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.onDanger,
+                                ),
+                              ),
+                            ),
+                          ),
                         Positioned(
                           top: 2,
                           right: 2,

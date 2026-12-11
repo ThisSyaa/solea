@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/breakpoints.dart';
 import '../../models/admin_models.dart';
 import 'admin_charts.dart';
 import 'admin_theme.dart';
 import 'admin_widgets.dart';
-import '../../core/breakpoints.dart';
 
 /// Target pendapatan per bulan (Rupiah). Ubah sesuai kebutuhan.
 const int kMonthlyTarget = 10000000;
@@ -190,7 +190,6 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
   Widget _wide(_Stats s, double w) {
     const gap = 24.0;
-    // Tinggi kartu ikut skala teks agar tidak overflow.
     final k = Bp.textK(context);
     final col = (w - gap * 3) / 4;
     final stats = _statCards(s);
@@ -338,8 +337,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     double? delta, {
     bool highlight = false,
   }) {
+    final p = AdminTheme.of(context);
     return AdminCard(
-      color: highlight ? AdminColors.peach : null,
+      color: highlight ? p.accentMedium : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -348,20 +348,20 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(fontSize: 14, color: AdminColors.ink),
+                  style: TextStyle(fontSize: 14, color: p.ink),
                 ),
               ),
               Container(
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: highlight ? AdminColors.orange : Colors.white,
+                  color: highlight ? p.accent : p.bg,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   icon,
                   size: 17,
-                  color: highlight ? Colors.white : AdminColors.muted,
+                  color: highlight ? p.onAccent : p.muted,
                 ),
               ),
             ],
@@ -376,10 +376,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w700,
-                      color: AdminColors.ink,
+                      color: p.ink,
                     ),
                   ),
                 ),
@@ -390,9 +390,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DeltaText(delta),
-                  const Text(
+                  Text(
                     'vs minggu lalu',
-                    style: TextStyle(fontSize: 9.5, color: AdminColors.muted),
+                    style: TextStyle(fontSize: 9.5, color: p.muted),
                   ),
                 ],
               ),
@@ -408,19 +408,20 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // ===========================================================
 
   Widget _legendLine(bool dashed, String label) {
+    final p = AdminTheme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (dashed)
           Row(
             children: [
-              Container(width: 6, height: 2, color: AdminColors.orangeLight),
+              Container(width: 6, height: 2, color: p.accentLight),
               const SizedBox(width: 3),
-              Container(width: 6, height: 2, color: AdminColors.orangeLight),
+              Container(width: 6, height: 2, color: p.accentLight),
             ],
           )
         else
-          Container(width: 15, height: 2.4, color: AdminColors.orange),
+          Container(width: 15, height: 2.4, color: p.accent),
         const SizedBox(width: 6),
         Text(label, style: kMutedText.copyWith(fontSize: 12)),
       ],
@@ -428,6 +429,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   }
 
   Widget _revenueCard(_Stats s) {
+    final p = AdminTheme.of(context);
     return AdminCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,7 +451,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AdminColors.orange,
+                    color: p.accent,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -457,17 +459,17 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     children: [
                       Text(
                         '$_days Hari Terakhir',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: p.onAccent,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(width: 2),
-                      const Icon(
+                      Icon(
                         Icons.expand_more,
                         size: 16,
-                        color: Colors.white,
+                        color: p.onAccent,
                       ),
                     ],
                   ),
@@ -501,10 +503,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // ===========================================================
 
   Widget _targetCard(_Stats s) {
+    final p = AdminTheme.of(context);
     final pct = s.monthPercent;
-    final remaining = (kMonthlyTarget - s.monthRevenue)
-        .clamp(0, kMonthlyTarget)
-        .toInt();
+    final remaining =
+        (kMonthlyTarget - s.monthRevenue).clamp(0, kMonthlyTarget).toInt();
     final done = pct >= 100;
 
     Widget box(String label, String value) => Expanded(
@@ -515,10 +517,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               const SizedBox(height: 3),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
               ),
             ],
@@ -537,7 +539,6 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               height: 126,
               child: Stack(
                 children: [
-                  const GaugeChart(progress: 0, width: 220),
                   GaugeChart(progress: pct / 100, width: 220),
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -546,10 +547,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       children: [
                         Text(
                           '${pct.toStringAsFixed(0)}%',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
-                            color: AdminColors.ink,
+                            color: p.ink,
                           ),
                         ),
                         if (s.monthDelta != null)
@@ -558,9 +559,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                             '${s.monthDelta!.toStringAsFixed(2)}% dari bulan lalu',
                             style: TextStyle(
                               fontSize: 10.5,
-                              color: s.monthDelta! >= 0
-                                  ? AdminColors.green
-                                  : AdminColors.red,
+                              color: s.monthDelta! >= 0 ? p.green : p.red,
                             ),
                           ),
                       ],
@@ -573,11 +572,11 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           const SizedBox(height: 14),
           Center(
             child: Text(
-              done ? 'Target tercapai! 🎉' : 'Terus semangat! 💪',
-              style: const TextStyle(
+              done ? 'Target tercapai!' : 'Terus semangat!',
+              style: TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w700,
-                color: AdminColors.ink,
+                color: p.ink,
               ),
             ),
           ),
@@ -595,13 +594,13 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              color: AdminColors.peachSoft,
+              color: p.accentSoft,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
                 box('Target', rupiah(kMonthlyTarget)),
-                Container(width: 1, height: 30, color: Colors.white),
+                Container(width: 1, height: 30, color: p.line),
                 box('Pendapatan', rupiah(s.monthRevenue)),
               ],
             ),
@@ -615,14 +614,24 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // KATEGORI TERATAS
   // ===========================================================
 
-  static const _donutColors = [
-    AdminColors.orange,
-    AdminColors.orangeLight,
-    Color(0xFFFFD0A0),
-    Color(0xFFFFE6CC),
-  ];
+  List<Color> _donutColors(AdminPalette p, bool isDark) => isDark
+      ? [
+          p.accent,
+          p.accentLight,
+          const Color(0xFF3A7360),
+          const Color(0xFF285043),
+        ]
+      : [
+          p.accent,
+          p.accentLight,
+          const Color(0xFF8BB8A8),
+          const Color(0xFFBBD6CC),
+        ];
 
   Widget _categoriesCard(_Stats s) {
+    final p = AdminTheme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _donutColors(p, isDark);
     final values = s.categories.map((e) => e.value.toDouble()).toList();
 
     return AdminCard(
@@ -636,21 +645,22 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               size: 210,
               stroke: 22,
               values: values,
-              colors: _donutColors,
+              colors: colors,
               center: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Total Penjualan', style: kMutedText.copyWith(fontSize: 11)),
+                  Text('Total Penjualan',
+                      style: kMutedText.copyWith(fontSize: 11)),
                   const SizedBox(height: 4),
                   SizedBox(
                     width: 120,
                     child: FittedBox(
                       child: Text(
                         rupiah(s.totalSales),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: AdminColors.ink,
+                          color: p.ink,
                         ),
                       ),
                     ),
@@ -664,45 +674,44 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             const Center(
               child: Text('Belum ada penjualan', style: kMutedText),
             )
-          else
-            ...[
-              for (var i = 0; i < s.categories.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: _donutColors[i],
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+          else ...[
+            for (var i = 0; i < s.categories.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: colors[i % colors.length],
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          s.categories[i].key,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: AdminColors.ink,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        rupiah(s.categories[i].value),
-                        style: const TextStyle(
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        s.categories[i].key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
                           fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AdminColors.ink,
+                          color: p.ink,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    Text(
+                      rupiah(s.categories[i].value),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.ink,
+                      ),
+                    ),
+                  ],
                 ),
-            ],
+              ),
+          ],
         ],
       ),
     );
@@ -713,6 +722,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // ===========================================================
 
   Widget _barRow(String name, int count, int total) {
+    final p = AdminTheme.of(context);
     final frac = total == 0 ? 0.0 : count / total;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -725,18 +735,18 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: AdminColors.ink,
+                    color: p.ink,
                   ),
                 ),
               ),
               Text(
                 '${(frac * 100).toStringAsFixed(1)}%',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
               ),
             ],
@@ -747,8 +757,8 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             child: LinearProgressIndicator(
               value: frac,
               minHeight: 6,
-              backgroundColor: const Color(0xFFFFE6CC),
-              valueColor: const AlwaysStoppedAnimation(AdminColors.orange),
+              backgroundColor: p.accentSoft,
+              valueColor: AlwaysStoppedAnimation(p.accent),
             ),
           ),
         ],
@@ -757,6 +767,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   }
 
   Widget _paymentCard(_Stats s) {
+    final p = AdminTheme.of(context);
     return AdminCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -765,20 +776,19 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           const SizedBox(height: 12),
           Text(
             '${s.totalOrders}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w700,
-              color: AdminColors.ink,
+              color: p.ink,
             ),
           ),
           const Text('Total pesanan', style: kMutedText),
           const SizedBox(height: 18),
           if (s.payments.isEmpty)
             const Text('Belum ada pesanan', style: kMutedText)
-          else
-            ...[
-              for (final e in s.payments) _barRow(e.key, e.value, s.totalOrders),
-            ],
+          else ...[
+            for (final e in s.payments) _barRow(e.key, e.value, s.totalOrders),
+          ],
         ],
       ),
     );
@@ -789,18 +799,19 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // ===========================================================
 
   Widget _funnelCard(_Stats s) {
+    final p = AdminTheme.of(context);
     final total = s.totalOrders;
     final labels = ['Semua Pesanan', ...kOrderStatuses];
     final counts = [
       total,
       for (final st in kOrderStatuses) s.statusCounts[st] ?? 0,
     ];
-    const barColors = [
-      Color(0xFFFFE3C7),
-      Color(0xFFFFD0A0),
-      AdminColors.orangeLight,
-      Color(0xFFFF9A2E),
-      AdminColors.orange,
+    final barColors = [
+      p.accentSoft,
+      p.accentMedium,
+      p.accentLight,
+      const Color(0xFF3E7B67),
+      p.accent,
     ];
 
     final content = Row(
@@ -812,7 +823,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               labels[i],
               counts[i],
               total,
-              barColors[i],
+              barColors[i % barColors.length],
               first: i == 0,
               bad: labels[i] == 'Dibatalkan',
             ),
@@ -854,6 +865,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     required bool first,
     required bool bad,
   }) {
+    final p = AdminTheme.of(context);
     final ratio = total == 0 ? 0.0 : count / total;
     final pct = total == 0 ? 0 : (count / total * 100).round();
 
@@ -875,10 +887,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               ),
               Text(
                 '$count',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: AdminColors.ink,
+                  color: p.ink,
                 ),
               ),
               const SizedBox(height: 6),
@@ -912,15 +924,26 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   // PRODUK TERLARIS
   // ===========================================================
 
-  static const _productColors = [
-    AdminColors.orange,
-    Color(0xFFFF9A2E),
-    AdminColors.orangeLight,
-    Color(0xFFFFD0A0),
-    Color(0xFFFFE6CC),
-  ];
+  List<Color> _productColors(AdminPalette p, bool isDark) => isDark
+      ? [
+          p.accent,
+          const Color(0xFF428A72),
+          p.accentLight,
+          const Color(0xFF2D5F4F),
+          p.accentMedium,
+        ]
+      : [
+          p.accent,
+          const Color(0xFF3E7B67),
+          p.accentLight,
+          const Color(0xFF8BB8A8),
+          p.accentMedium,
+        ];
 
   Widget _productsCard(_Stats s) {
+    final p = AdminTheme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _productColors(p, isDark);
     final items = s.topProducts;
 
     return AdminCard(
@@ -944,7 +967,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           right: i == items.length - 1 ? 0 : 4,
                         ),
                         decoration: BoxDecoration(
-                          color: _productColors[i],
+                          color: colors[i % colors.length],
                           borderRadius: BorderRadius.circular(6),
                         ),
                       ),
@@ -962,7 +985,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       width: 9,
                       height: 9,
                       decoration: BoxDecoration(
-                        color: _productColors[i],
+                        color: colors[i % colors.length],
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -972,18 +995,18 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                         items[i].key,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AdminColors.ink,
+                          color: p.ink,
                         ),
                       ),
                     ),
                     Text(
                       '${(items[i].value / s.productQtyTotal * 100).toStringAsFixed(0)}%',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: AdminColors.ink,
+                        color: p.ink,
                       ),
                     ),
                   ],

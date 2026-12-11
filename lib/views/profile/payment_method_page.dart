@@ -55,93 +55,60 @@ class _PaymentMethodPageState
                 20,
               ),
             ),
-            child: Column(
-              children: [
-                RadioListTile<String>(
-                  value:
+            child: RadioGroup<String>(
+              groupValue: _selected,
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  _selected = value;
+                });
+              },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    value: 'Transfer Bank',
+                    title: const Text(
                       'Transfer Bank',
-                  groupValue:
-                      _selected,
-                  onChanged:
-                      (value) {
-                    setState(() {
-                      _selected =
-                          value!;
-                    });
-                  },
-                  title:
-                      const Text(
-                    'Transfer Bank',
-                    style:
-                        TextStyle(
-                      fontWeight:
-                          FontWeight.w700,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'BCA / BRI / Mandiri',
                     ),
                   ),
-                  subtitle:
-                      const Text(
-                    'BCA / BRI / Mandiri',
+                  const Divider(
+                    height: 1,
                   ),
-                ),
-                const Divider(
-                  height: 1,
-                ),
-                RadioListTile<String>(
-                  value:
+                  RadioListTile<String>(
+                    value: 'E-Wallet',
+                    title: const Text(
                       'E-Wallet',
-                  groupValue:
-                      _selected,
-                  onChanged:
-                      (value) {
-                    setState(() {
-                      _selected =
-                          value!;
-                    });
-                  },
-                  title:
-                      const Text(
-                    'E-Wallet',
-                    style:
-                        TextStyle(
-                      fontWeight:
-                          FontWeight.w700,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'OVO / DANA / GoPay',
                     ),
                   ),
-                  subtitle:
-                      const Text(
-                    'OVO / DANA / GoPay',
+                  const Divider(
+                    height: 1,
                   ),
-                ),
-                const Divider(
-                  height: 1,
-                ),
-                RadioListTile<String>(
-                  value:
-                      'COD',
-                  groupValue:
-                      _selected,
-                  onChanged:
-                      (value) {
-                    setState(() {
-                      _selected =
-                          value!;
-                    });
-                  },
-                  title:
-                      const Text(
-                    'Cash on Delivery',
-                    style:
-                        TextStyle(
-                      fontWeight:
-                          FontWeight.w700,
+                  RadioListTile<String>(
+                    value: 'COD',
+                    title: const Text(
+                      'Cash on Delivery',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Bayar saat barang diterima',
                     ),
                   ),
-                  subtitle:
-                      const Text(
-                    'Bayar saat barang diterima',
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 18),

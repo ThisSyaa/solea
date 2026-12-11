@@ -194,7 +194,7 @@ class _PhotoOptionTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: tint.withOpacity(0.10),
+                  color: tint.withValues(alpha:0.10),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, color: tint, size: 22),

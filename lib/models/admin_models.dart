@@ -58,6 +58,7 @@ class AdminProduct {
 }
 
 class AdminOrderItem {
+  final String productId;
   final String name;
   final String category;
   final String imageUrl;
@@ -66,6 +67,7 @@ class AdminOrderItem {
   final int price;
 
   const AdminOrderItem({
+    this.productId = '',
     required this.name,
     required this.category,
     required this.imageUrl,
@@ -81,6 +83,7 @@ class AdminOrderItem {
         ? Map<String, dynamic>.from(m['product'] as Map)
         : <String, dynamic>{};
     return AdminOrderItem(
+      productId: p['id']?.toString() ?? '',
       name: p['name']?.toString() ?? '-',
       category: p['category']?.toString() ?? '',
       imageUrl: p['imageUrl']?.toString() ?? '',

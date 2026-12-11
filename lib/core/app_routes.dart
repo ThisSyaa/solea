@@ -42,11 +42,12 @@ class AppRoutes {
   static const faq = '/profile/faq';
   static const admin = '/admin';
 
-
   static String allProducts(AllProductsMode mode) => '/products/${mode.name}';
 
-  static String product(Product p) =>
-      '/product/${Uri.encodeComponent(p.name)}';
+  static String product(Product p) {
+    final key = p.id.isNotEmpty ? p.id : p.name;
+    return '/product/${Uri.encodeComponent(key)}';
+  }
 
   static String chatConversation(String conversationId) =>
       '/chat/${Uri.encodeComponent(conversationId)}';
@@ -102,8 +103,11 @@ class AppRoutes {
     }
 
     if (seg.length == 2 && seg[0] == 'product') {
-      for (final p in ProductController.products) {
-        if (p.name == seg[1]) return ProductDetailPage(product: p);
+      final key = seg[1];
+      final matched = ProductController.findProduct(id: key) ??
+          ProductController.findProduct(name: key);
+      if (matched != null) {
+        return ProductDetailPage(product: matched);
       }
     }
 
