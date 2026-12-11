@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme_controller.dart';
+
 /// Token warna semantik Panel Admin yang selaras dengan Storefront SOLEA
 /// (Forest Green #2D5F4F + Sand #F7F5F0) dan mendukung Light & Dark Mode.
 @immutable
@@ -187,16 +189,24 @@ class AdminTheme {
         : AdminPalette.light;
   }
 
-  /// Membungkus subtree Panel Admin agar mengikuti Light/Dark Mode dari aplikasi induk.
+  /// Membungkus subtree Panel Admin agar langsung bereaksi saat ThemeController berubah.
   static Widget wrap(BuildContext context, Widget child) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final p = isDark ? AdminPalette.dark : AdminPalette.light;
-    return Theme(
-      data: isDark ? dark : light,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: p.ink),
-        child: child,
-      ),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance,
+      builder: (context, mode, _) {
+        final platformDark =
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+        final isDark = mode == ThemeMode.dark ||
+            (mode == ThemeMode.system && platformDark);
+        final p = isDark ? AdminPalette.dark : AdminPalette.light;
+        return Theme(
+          data: isDark ? dark : light,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: p.ink),
+            child: child,
+          ),
+        );
+      },
     );
   }
 

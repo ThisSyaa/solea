@@ -235,7 +235,7 @@ class _AdminShellState extends State<AdminShell> {
                 onMenu:
                     wide ? null : () => _scaffoldKey.currentState?.openDrawer(),
               ),
-            Expanded(child: _page()),
+            Expanded(child: _page(context)),
           ],
         );
 
@@ -268,7 +268,7 @@ class _AdminShellState extends State<AdminShell> {
     );
   }
 
-  Widget _page() {
+  Widget _page(BuildContext context) {
     final p = AdminTheme.of(context);
     if (_index == 2) return AdminProductsPage(query: _query);
     if (_index == 3) {
