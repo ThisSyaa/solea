@@ -201,6 +201,7 @@ web/                 # Entry point Flutter Web
 test/                # Unit test
 firebase.json        # Konfigurasi Hosting, Functions, dan Firestore
 firestore.indexes.json
+solea.apk            # Build APK Android (rilis demo)
 pubspec.yaml         # Dependencies dan konfigurasi Flutter
 ```
 
