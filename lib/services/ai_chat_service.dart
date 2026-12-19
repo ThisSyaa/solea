@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 class AiTurn {
@@ -14,7 +15,10 @@ class AiChatService {
   static const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
   static const _groqKey = String.fromEnvironment('GROQ_API_KEY');
 
-  static const _proxyUrl = String.fromEnvironment('AI_PROXY_URL');
+  static const _proxyUrl = String.fromEnvironment(
+    'AI_PROXY_URL',
+    defaultValue: 'https://solea-ai.muhammadsyafiqasshidiq.workers.dev',
+  );
   static bool get _useProxy => _proxyUrl.isNotEmpty;
 
   static const _primary =
@@ -60,7 +64,7 @@ class AiChatService {
       if (provider == 'gemini' && _hasGemini) {
         try {
           final r = await _askGemini(systemPrompt, history);
-          debugPrint('[SOLEA AI] Dijawab oleh Gemini');
+          // debugPrint('[SOLEA AI] Dijawab oleh Gemini');
           return r;
         } catch (e) {
           _logError('Gemini', e);
@@ -70,7 +74,7 @@ class AiChatService {
       if (provider == 'groq' && _hasGroq) {
         try {
           final r = await _askGroq(systemPrompt, history);
-          debugPrint('[SOLEA AI] Dijawab oleh Groq');
+          // debugPrint('[SOLEA AI] Dijawab oleh Groq');
           return r;
         } catch (e) {
           _logError('Groq', e);
@@ -79,6 +83,15 @@ class AiChatService {
     }
 
     throw AiUnavailable();
+  }
+
+  Future<Map<String, String>> _headers({required bool geminiKey}) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (_useProxy) {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token != null) headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
   }
 
   void _logError(String name, Object e) {
@@ -130,8 +143,8 @@ class AiChatService {
           ? '$_proxyUrl/gemini/$model'
           : 'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       options: Options(headers: {
+        ...await _headers(geminiKey: true),
         if (!_useProxy) 'x-goog-api-key': _geminiKey,
-        'Content-Type': 'application/json',
       }),
       data: {
         'system_instruction': {
@@ -172,8 +185,8 @@ class AiChatService {
           ? '$_proxyUrl/groq'
           : 'https://api.groq.com/openai/v1/chat/completions',
       options: Options(headers: {
+        ...await _headers(geminiKey: false),
         if (!_useProxy) 'Authorization': 'Bearer $_groqKey',
-        'Content-Type': 'application/json',
       }),
       data: {
         'model': _groqModel,

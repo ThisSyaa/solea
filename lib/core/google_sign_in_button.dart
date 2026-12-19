@@ -45,6 +45,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           side: const BorderSide(color: Color(0xFFD8D5CD)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
@@ -59,24 +60,29 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
                   color: Colors.black,
                 ),
               )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CustomPaint(painter: _GoogleLogoPainter()),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'CONTINUE WITH GOOGLE',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CustomPaint(painter: _GoogleLogoPainter()),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    const Text(
+                      'CONTINUE WITH GOOGLE',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ],
+                ),
               ),
       ),
     );
@@ -108,7 +114,6 @@ class _GoogleLogoPainter extends CustomPainter {
       ..strokeCap = StrokeCap.butt
       ..isAntiAlias = true;
 
-    // Sudut Flutter: 0 = kanan, positif = searah jarum jam.
     canvas.drawArc(rect, _rad(-45), _rad(-105), false, arcPaint(_red));
     canvas.drawArc(rect, _rad(-150), _rad(-60), false, arcPaint(_yellow));
     canvas.drawArc(rect, _rad(150), _rad(-100), false, arcPaint(_green));

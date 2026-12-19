@@ -190,6 +190,7 @@ class _LoginPageState extends State<LoginPage> {
                   _MobileShoeImage(imageUrl: _shoeImage),
                   const SizedBox(height: 26),
                   _LoginForm(
+                    showLogo: false,
                     formKey: _formKey,
                     identifierController: _identifierController,
                     passwordController: _passwordController,
@@ -338,6 +339,7 @@ class _LoginForm extends StatelessWidget {
   final bool isLoading;
   final bool obscurePassword;
   final bool rememberMe;
+  final bool showLogo;
 
   final VoidCallback onTogglePassword;
   final ValueChanged<bool> onRememberChanged;
@@ -349,6 +351,7 @@ class _LoginForm extends StatelessWidget {
   final String? Function(String?) validatePassword;
 
   const _LoginForm({
+    this.showLogo = true,
     required this.formKey,
     required this.identifierController,
     required this.passwordController,
@@ -376,8 +379,10 @@ class _LoginForm extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _DesktopMiniLogo(),
-                const SizedBox(height: 20),
+                if (showLogo) ...[
+                  const _DesktopMiniLogo(),
+                  const SizedBox(height: 20),
+                ],
                 Text(
                   'Welcome back',
                   style: TextStyle(
